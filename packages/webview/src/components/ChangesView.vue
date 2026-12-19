@@ -4,13 +4,24 @@ import { buildFileTree, collectFilePaths, flattenFileTree } from '@shared/file-t
 import type { ChangesGroup, JjFileChange, JvlWebviewState } from '@shared/types';
 import { post } from '../bridge';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue';
+import FileIcon from './FileIcon.vue';
 
 const MAX_COMMIT_INPUT_HEIGHT = 240;
 const COMMIT_INPUT_HEIGHT_BUFFER = 2;
+const TREE_BASE_PADDING = 8;
+const TREE_INDENT_PER_DEPTH = 10;
+const TREE_FILE_ICON_OFFSET = 20;
+const LIST_FILE_PADDING = 20;
 
 interface DisplayGroup extends ChangesGroup {
   id: string;
   defaultExpanded: boolean;
+}
+
+interface StatusBadge {
+  letter: string;
+  title: string;
+  className: string;
 }
 
 interface DisplayRow {
@@ -21,6 +32,8 @@ interface DisplayRow {
   change?: JjFileChange;
   paths: string[];
   folder?: string;
+  dirName?: string;
+  badge?: StatusBadge;
 }
 
 const props = defineProps<{ state: JvlWebviewState }>();
@@ -123,14 +136,19 @@ function toggleFolder(group: DisplayGroup, path: string): void {
 function buildRows(group: DisplayGroup): DisplayRow[] {
   const changes = group.changes;
   if (props.state.viewMode === 'list') {
-    return changes.map((change) => ({
-      type: 'file',
-      name: change.path.split('/').pop() ?? change.path,
-      path: change.path,
-      depth: 0,
-      change,
-      paths: [change.path],
-    }));
+    return changes.map((change) => {
+      const segments = change.path.split('/');
+      return {
+        type: 'file',
+        name: segments[segments.length - 1] ?? change.path,
+        dirName: segments.slice(0, -1).join('/'),
+        path: change.path,
+        depth: 0,
+        change,
+        paths: [change.path],
+        badge: statusBadge(change),
+      };
+    });
   }
   const collapsed = (path: string) => isFolderCollapsed(group, path);
   return flattenFileTree(buildFileTree(changes), 0, collapsed).map(({ node, depth }) => {
@@ -151,8 +169,19 @@ function buildRows(group: DisplayGroup): DisplayRow[] {
       depth,
       change: node.change,
       paths: [node.path],
+      badge: statusBadge(node.change),
     };
   });
+}
+
+function rowPaddingLeft(row: DisplayRow): number {
+  if (row.type === 'folder') {
+    return TREE_BASE_PADDING + row.depth * TREE_INDENT_PER_DEPTH;
+  }
+  if (props.state.viewMode === 'list') {
+    return LIST_FILE_PADDING;
+  }
+  return TREE_BASE_PADDING + row.depth * TREE_INDENT_PER_DEPTH + TREE_FILE_ICON_OFFSET;
 }
 
 const displayGroups = computed(() =>
@@ -257,18 +286,21 @@ function onMenuSelect(action: string): void {
   }
 }
 
-function statusLetter(change: JjFileChange | undefined): string {
+function statusBadge(change: JjFileChange | undefined): StatusBadge {
+  if (change?.conflicted) {
+    return { letter: '!', title: 'Conflicted', className: 'badge-conflicted' };
+  }
   switch (change?.status) {
     case 'added':
-      return 'A';
+      return { letter: 'A', title: 'Added', className: 'badge-added' };
     case 'deleted':
-      return 'D';
+      return { letter: 'D', title: 'Deleted', className: 'badge-deleted' };
     case 'renamed':
-      return 'R';
+      return { letter: 'R', title: 'Renamed', className: 'badge-renamed' };
     case 'copied':
-      return 'C';
+      return { letter: 'C', title: 'Copied', className: 'badge-copied' };
     default:
-      return 'M';
+      return { letter: 'M', title: 'Modified', className: 'badge-modified' };
   }
 }
 </script>
@@ -306,8 +338,8 @@ function statusLetter(change: JjFileChange | undefined): string {
               v-for="row in group.rows"
               :key="`${group.id}:${row.path}`"
               class="change-row"
-              :class="{ folder: row.type === 'folder' }"
-              :style="{ paddingLeft: `${8 + row.depth * 10}px` }"
+              :class="{ folder: row.type === 'folder', file: row.type === 'file' }"
+              :style="{ paddingLeft: `${rowPaddingLeft(row)}px` }"
               :role="row.type === 'folder' ? 'button' : undefined"
               :tabindex="row.type === 'folder' ? 0 : undefined"
               @click="openRow(group, row)"
@@ -329,11 +361,26 @@ function statusLetter(change: JjFileChange | undefined): string {
                     aria-hidden="true"
                   ></i>
                 </span>
+                <span class="change-name" :title="row.path">{{ row.name }}</span>
               </template>
-              <span v-else class="status-letter" :class="`status-${row.change?.status}`">
-                {{ statusLetter(row.change) }}
-              </span>
-              <span class="change-name" :title="row.path">{{ row.name }}</span>
+              <template v-else>
+                <span class="change-label">
+                  <FileIcon :filename="row.name" />
+                  <span class="change-name" :class="{ deleted: row.change?.status === 'deleted' }" :title="row.path">
+                    {{ row.name }}
+                  </span>
+                  <span v-if="row.dirName" class="dir-name">{{ row.dirName }}</span>
+                </span>
+                <span
+                  v-if="row.badge"
+                  class="status-badge"
+                  :class="row.badge.className"
+                  :title="row.badge.title"
+                  :aria-label="row.badge.title"
+                >
+                  {{ row.badge.letter }}
+                </span>
+              </template>
             </div>
           </div>
         </div>
