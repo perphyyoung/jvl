@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { buildFileTree, collectFilePaths, flattenFileTree } from '@shared/file-tree';
 import type { ChangesGroup, JjFileChange, JvlWebviewState } from '@shared/types';
 import { post } from '../bridge';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue';
+
+const MAX_COMMIT_INPUT_HEIGHT = 240;
+const COMMIT_INPUT_HEIGHT_BUFFER = 2;
 
 interface DisplayGroup extends ChangesGroup {
   id: string;
@@ -22,14 +25,27 @@ interface DisplayRow {
 
 const props = defineProps<{ state: JvlWebviewState }>();
 const draft = ref(props.state.draft);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const expanded = reactive<Record<string, boolean>>({});
 const menu = ref<{ x: number; y: number; group: DisplayGroup; row: DisplayRow } | undefined>(undefined);
+
+function resizeInput(): void {
+  const el = textareaRef.value;
+  if (!el) {
+    return;
+  }
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight + COMMIT_INPUT_HEIGHT_BUFFER, MAX_COMMIT_INPUT_HEIGHT)}px`;
+}
+
+onMounted(() => resizeInput());
 
 watch(
   () => props.state.draft,
   (value) => {
     if (value !== draft.value) {
       draft.value = value;
+      void nextTick(resizeInput);
     }
   },
 );
@@ -136,6 +152,7 @@ const displayGroups = computed(() =>
 );
 
 function onInput(): void {
+  resizeInput();
   post({ type: 'draft', payload: { description: draft.value } });
 }
 
@@ -240,6 +257,7 @@ function statusLetter(change: JjFileChange | undefined): string {
     <template v-else-if="props.state.changes">
       <div class="commit-box">
         <textarea
+          ref="textareaRef"
           v-model="draft"
           class="commit-input"
           rows="1"

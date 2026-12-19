@@ -103,25 +103,37 @@
 }
 
 .commit-box {
-  padding: 6px;
-  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  padding: 8px 12px 6px;
+  background: var(--vscode-sideBar-background, #171717);
 }
 
 .commit-input {
   width: 100%;
-  min-height: 26px;
+  min-height: 0;
   max-height: 240px;
-  resize: vertical;
-  padding: 4px 6px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border, transparent);
-  font: inherit;
+  resize: none;
+  overflow-y: auto;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-input-border, #2c2c2c);
+  border-radius: 6px;
+  background: var(--vscode-input-background, #262626);
+  color: var(--vscode-input-foreground, #d4d4d4);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 12px);
+  line-height: 1.5;
   outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .commit-input:focus {
-  border-color: var(--vscode-focusBorder);
+  border-color: var(--vscode-focusBorder, #69b1ff);
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder, #69b1ff);
+}
+
+.commit-input::placeholder {
+  color: var(--vscode-input-placeholderForeground, #525252);
 }
 
 .groups-list {
