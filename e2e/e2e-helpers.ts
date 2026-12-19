@@ -6,9 +6,15 @@ import { downloadAndUnzipVSCode, SilentReporter } from '@vscode/test-electron';
 import { e2eLog } from './e2e-logger';
 
 const VSCODE_VERSION = '1.145.0';
-const FRAME_POLL_MS = 200;
+const FRAME_POLL_MS = 50;
+const FIXED_VSCODE_EXECUTABLE = path.join(
+  process.cwd(),
+  '.vscode-test',
+  `vscode-win32-x64-archive-${VSCODE_VERSION}`,
+  'Code.exe',
+);
 
-export interface LaunchedVSCode {
+export interface VSCodeWorker {
   app: ElectronApplication;
   page: Page;
   repo: string;
@@ -16,11 +22,24 @@ export interface LaunchedVSCode {
   cleanup: () => Promise<void>;
 }
 
-export async function launchVSCodeWithRepo(): Promise<LaunchedVSCode> {
+async function resolveVSCodeExecutable(): Promise<string> {
+  const fromEnv = process.env.JVL_VSCODE_EXECUTABLE;
+  if (fromEnv) {
+    return fromEnv;
+  }
+  try {
+    await fs.access(FIXED_VSCODE_EXECUTABLE);
+    return FIXED_VSCODE_EXECUTABLE;
+  } catch {
+    return downloadAndUnzipVSCode({ version: VSCODE_VERSION, reporter: new SilentReporter() });
+  }
+}
+
+export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWorker> {
   const projectRoot = process.cwd();
   const tmpRoot = path.join(projectRoot, 'tmp');
   await fs.mkdir(tmpRoot, { recursive: true });
-  const workspace = await fs.mkdtemp(path.join(tmpRoot, 'e2e-workspace-'));
+  const workspace = await fs.mkdtemp(path.join(tmpRoot, `e2e-workspace-w${workerIndex}-`));
   const repo = path.join(workspace, 'demo');
   await fs.mkdir(repo, { recursive: true });
   const jjConfig = path.join(tmpRoot, `e2e-jj-config-${path.basename(workspace)}.toml`);
@@ -32,8 +51,10 @@ export async function launchVSCodeWithRepo(): Promise<LaunchedVSCode> {
   });
   await fs.writeFile(path.join(repo, 'a.txt'), 'a\n');
 
-  const userData = path.join(workspace, 'user-data');
-  const extensionsDir = path.join(workspace, 'extensions');
+  const profileDir = path.join(tmpRoot, `e2e-profile-w${workerIndex}`);
+  await fs.rm(profileDir, { recursive: true, force: true });
+  const userData = path.join(profileDir, 'user-data');
+  const extensionsDir = path.join(profileDir, 'extensions');
   const settingsDir = path.join(userData, 'User');
   await fs.mkdir(settingsDir, { recursive: true });
   await fs.writeFile(
@@ -54,9 +75,7 @@ export async function launchVSCodeWithRepo(): Promise<LaunchedVSCode> {
     ),
   );
 
-  const executablePath =
-    process.env.JVL_VSCODE_EXECUTABLE ||
-    (await downloadAndUnzipVSCode({ version: VSCODE_VERSION, reporter: new SilentReporter() }));
+  const executablePath = await resolveVSCodeExecutable();
   e2eLog.info(`[e2e] launch VS Code executable=${executablePath} workspace=${workspace}`);
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -102,12 +121,55 @@ export async function launchVSCodeWithRepo(): Promise<LaunchedVSCode> {
       await fs.rm(workspace, { recursive: true, force: true }).catch((err: unknown) => {
         e2eLog.debug(`[e2e] cleanup workspace failed: ${String(err)}`);
       });
+      await fs.rm(profileDir, { recursive: true, force: true }).catch((err: unknown) => {
+        e2eLog.debug(`[e2e] cleanup profile failed: ${String(err)}`);
+      });
       await fs.rm(jjConfig, { force: true }).catch((err: unknown) => {
         e2eLog.debug(`[e2e] cleanup jj config failed: ${String(err)}`);
       });
       e2eLog.info(`[e2e] cleanup workspace=${workspace}`);
     },
   };
+}
+
+export function resetRepoState(repo: string, jjConfig: string): void {
+  try {
+    execFileSync('jj', ['describe', '-m', ''], {
+      cwd: repo,
+      env: { ...process.env, JJ_CONFIG: jjConfig },
+      stdio: 'ignore',
+    });
+  } catch (err: unknown) {
+    e2eLog.debug(`[e2e] reset repo failed: ${String(err)}`);
+  }
+}
+
+export async function clearWebviewStorage(page: Page): Promise<void> {
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) {
+      continue;
+    }
+    try {
+      await frame.evaluate(() => {
+        try {
+          localStorage.clear();
+        } catch {
+          return;
+        }
+      });
+    } catch (err: unknown) {
+      e2eLog.debug(`[e2e] clear storage failed: ${String(err)}`);
+    }
+  }
+}
+
+export async function openJvlView(page: Page): Promise<void> {
+  const reposHeader = page.locator('.pane-header', { hasText: 'Repositories' }).first();
+  if (await reposHeader.isVisible().catch(() => false)) {
+    return;
+  }
+  await page.locator('[aria-label="JVL"]').first().click();
+  await reposHeader.waitFor({ state: 'visible', timeout: 20_000 });
 }
 
 export async function findWebviewFrame(page: Page, testId: string, timeout = 20_000): Promise<Frame> {
