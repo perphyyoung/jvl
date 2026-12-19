@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -52,7 +52,7 @@
         {
           "id": "jvl-container",
           "title": "JVL",
-          "icon": "media/jvl.svg"
+          "icon": "media/jvl.png"
         }
       ]
     },
@@ -241,6 +241,7 @@
   "activationEvents": [
     "workspaceContains:.jj"
   ],
+  "icon": "media/jvl.png",
   "engines": {
     "vscode": "^1.104.0"
   },
