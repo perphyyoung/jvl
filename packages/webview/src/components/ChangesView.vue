@@ -27,6 +27,7 @@ const props = defineProps<{ state: JvlWebviewState }>();
 const draft = ref(props.state.draft);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const expanded = reactive<Record<string, boolean>>({});
+const collapsedFolders = reactive<Record<string, boolean>>({});
 const menu = ref<{ x: number; y: number; group: DisplayGroup; row: DisplayRow } | undefined>(undefined);
 
 function resizeInput(): void {
@@ -110,7 +111,17 @@ function toggleGroup(group: DisplayGroup): void {
   expanded[group.id] = !isExpanded(group);
 }
 
-function buildRows(changes: readonly JjFileChange[]): DisplayRow[] {
+function isFolderCollapsed(group: DisplayGroup, path: string): boolean {
+  return collapsedFolders[`${group.id}:${path}`] === true;
+}
+
+function toggleFolder(group: DisplayGroup, path: string): void {
+  const key = `${group.id}:${path}`;
+  collapsedFolders[key] = !collapsedFolders[key];
+}
+
+function buildRows(group: DisplayGroup): DisplayRow[] {
+  const changes = group.changes;
   if (props.state.viewMode === 'list') {
     return changes.map((change) => ({
       type: 'file',
@@ -121,7 +132,8 @@ function buildRows(changes: readonly JjFileChange[]): DisplayRow[] {
       paths: [change.path],
     }));
   }
-  return flattenFileTree(buildFileTree(changes)).map(({ node, depth }) => {
+  const collapsed = (path: string) => isFolderCollapsed(group, path);
+  return flattenFileTree(buildFileTree(changes), 0, collapsed).map(({ node, depth }) => {
     if (node.type === 'folder') {
       return {
         type: 'folder',
@@ -147,7 +159,7 @@ const displayGroups = computed(() =>
   groups.value.map((group) => ({
     ...group,
     open: isExpanded(group),
-    rows: isExpanded(group) ? buildRows(group.changes) : [],
+    rows: isExpanded(group) ? buildRows(group) : [],
   })),
 );
 
@@ -157,7 +169,8 @@ function onInput(): void {
 }
 
 function openRow(group: DisplayGroup, row: DisplayRow): void {
-  if (row.type !== 'file') {
+  if (row.type === 'folder') {
+    toggleFolder(group, row.path);
     return;
   }
   const snapshot = props.state.changes;
@@ -178,6 +191,16 @@ function openRow(group: DisplayGroup, row: DisplayRow): void {
 
 function openMenu(event: MouseEvent, group: DisplayGroup, row: DisplayRow): void {
   menu.value = { x: event.clientX, y: event.clientY, group, row };
+}
+
+function onRowKeydown(event: KeyboardEvent, group: DisplayGroup, row: DisplayRow): void {
+  if (row.type !== 'folder') {
+    return;
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    toggleFolder(group, row.path);
+  }
 }
 
 const menuItems = computed<ContextMenuItem[]>(() => {
@@ -284,11 +307,29 @@ function statusLetter(change: JjFileChange | undefined): string {
               :key="`${group.id}:${row.path}`"
               class="change-row"
               :class="{ folder: row.type === 'folder' }"
-              :style="{ paddingLeft: `${8 + row.depth * 12}px` }"
+              :style="{ paddingLeft: `${8 + row.depth * 10}px` }"
+              :role="row.type === 'folder' ? 'button' : undefined"
+              :tabindex="row.type === 'folder' ? 0 : undefined"
               @click="openRow(group, row)"
+              @keydown="onRowKeydown($event, group, row)"
               @contextmenu.prevent="openMenu($event, group, row)"
             >
-              <i v-if="row.type === 'folder'" class="codicon codicon-folder" aria-hidden="true"></i>
+              <template v-if="row.type === 'folder'">
+                <span class="row-icon">
+                  <i
+                    class="codicon"
+                    :class="isFolderCollapsed(group, row.path) ? 'codicon-chevron-right' : 'codicon-chevron-down'"
+                    aria-hidden="true"
+                  ></i>
+                </span>
+                <span class="row-icon">
+                  <i
+                    class="codicon"
+                    :class="isFolderCollapsed(group, row.path) ? 'codicon-folder' : 'codicon-folder-opened'"
+                    aria-hidden="true"
+                  ></i>
+                </span>
+              </template>
               <span v-else class="status-letter" :class="`status-${row.change?.status}`">
                 {{ statusLetter(row.change) }}
               </span>

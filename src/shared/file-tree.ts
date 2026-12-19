@@ -23,12 +23,16 @@ export interface FlatFileTreeNode {
   readonly depth: number;
 }
 
-export function flattenFileTree(nodes: readonly FileTreeNode[], depth = 0): FlatFileTreeNode[] {
+export function flattenFileTree(
+  nodes: readonly FileTreeNode[],
+  depth = 0,
+  isCollapsed?: (path: string) => boolean,
+): FlatFileTreeNode[] {
   const result: FlatFileTreeNode[] = [];
   for (const node of nodes) {
     result.push({ node, depth });
-    if (node.type === 'folder') {
-      result.push(...flattenFileTree(node.children, depth + 1));
+    if (node.type === 'folder' && !isCollapsed?.(node.path)) {
+      result.push(...flattenFileTree(node.children, depth + 1, isCollapsed));
     }
   }
   return result;

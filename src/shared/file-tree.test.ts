@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFileTree, collectFilePaths, COMPACTED_FOLDER_SEPARATOR } from './file-tree';
+import { buildFileTree, collectFilePaths, COMPACTED_FOLDER_SEPARATOR, flattenFileTree } from './file-tree';
 
 describe('buildFileTree', () => {
   it('builds a sorted tree and compacts single-child folder chains', () => {
@@ -26,5 +26,27 @@ describe('buildFileTree', () => {
   it('compacts chain names', () => {
     const tree = buildFileTree([{ path: 'a/b/c/file.ts', status: 'modified' }]);
     expect(tree[0].name).toBe(`a${COMPACTED_FOLDER_SEPARATOR}b${COMPACTED_FOLDER_SEPARATOR}c`);
+  });
+});
+
+describe('flattenFileTree', () => {
+  it('hides children of collapsed folders', () => {
+    const tree = buildFileTree([
+      { path: 'src/core/state.ts', status: 'modified' },
+      { path: 'src/view/App.vue', status: 'added' },
+      { path: 'README.md', status: 'modified' },
+    ]);
+    const rows = flattenFileTree(tree, 0, (path) => path === 'src');
+    expect(rows.map((row) => row.node.path)).toEqual(['src', 'README.md']);
+  });
+
+  it('keeps nested siblings when a child folder is collapsed', () => {
+    const tree = buildFileTree([
+      { path: 'src/core/state.ts', status: 'modified' },
+      { path: 'src/core/graph.ts', status: 'modified' },
+      { path: 'src/view/App.vue', status: 'added' },
+    ]);
+    const rows = flattenFileTree(tree, 0, (path) => path === 'src/core');
+    expect(rows.map((row) => row.node.path)).toEqual(['src', 'src/core', 'src/view', 'src/view/App.vue']);
   });
 });

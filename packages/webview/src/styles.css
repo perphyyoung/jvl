@@ -176,22 +176,37 @@
 .change-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  height: 22px;
   min-height: 22px;
-  padding-right: 6px;
+  padding-right: 8px;
+  box-sizing: border-box;
+  overflow: hidden;
   cursor: pointer;
+  user-select: none;
 }
 
 .change-row:hover {
   background: var(--vscode-list-hoverBackground);
 }
 
-.change-row.folder {
-  cursor: default;
+.change-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #69b1ff);
+  outline-offset: -1px;
 }
 
 .change-row .codicon {
   color: var(--vscode-icon-foreground);
+}
+
+.row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--vscode-icon-foreground, #c5c5c5);
 }
 
 .status-letter {
