@@ -331,10 +331,10 @@ export class RepositoryManager implements vscode.Disposable {
     const conflictedPaths = workingCopyChanges.filter((change) => change.conflicted).map((change) => change.path);
     const ancestors: ChangesGroup[] = ancestorEntries
       .filter((entry) => !entry.is_current_working_copy && entry.change_id !== current?.change_id)
-      .map((entry) => ({
+      .map((entry, index) => ({
         changeId: entry.change_id,
         commitId: entry.commit_id,
-        label: `${shortChangeId(entry)} ${firstLine(entry.description) || '(no description)'}`,
+        label: `@-${index + 1} ${shortChangeId(entry)} ${firstLine(entry.description) || '(no description)'}`,
         description: entry.description,
         isWorkingCopy: false,
         isMutable: !entry.is_immutable,
