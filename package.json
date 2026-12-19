@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -123,11 +123,11 @@
       },
       {
         "command": "jvl.changesAsTree",
-        "title": "View Changes as Tree"
+        "title": "View as Tree"
       },
       {
         "command": "jvl.changesAsList",
-        "title": "View Changes as List"
+        "title": "View as List"
       },
       {
         "command": "jvl.untrackRepository",

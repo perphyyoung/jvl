@@ -6,6 +6,8 @@ import { getLogger, initLogger, LOG_FILE_NAME } from './logger';
 import { RepositoryManager } from './repository-manager';
 import { JvlWebviewProvider } from './view-provider';
 
+const CHANGES_VIEW_MODE_STORAGE_KEY = 'jvl.changesViewMode';
+
 function resolveLogPath(context: vscode.ExtensionContext, isE2E: boolean): string {
   const isDev = context.extensionMode === vscode.ExtensionMode.Development;
   const base = isE2E || isDev ? context.extensionUri.fsPath : context.globalStorageUri.fsPath;
@@ -71,7 +73,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     vscode.window.registerCustomEditorProvider(COMMIT_DETAILS_VIEW_TYPE, commitDetailsProvider),
   );
 
-  await vscode.commands.executeCommand('setContext', 'jvl.changesViewAsTree', false);
+  const storedViewMode = context.workspaceState.get<'list' | 'tree'>(CHANGES_VIEW_MODE_STORAGE_KEY);
+  await changesProvider.setViewMode(storedViewMode === 'tree' ? 'tree' : 'list');
 
   context.subscriptions.push(
     vscode.commands.registerCommand('jvl.refreshAll', async () => {
@@ -94,9 +97,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     }),
     vscode.commands.registerCommand('jvl.changesAsTree', async () => {
       await changesProvider.setViewMode('tree');
+      await context.workspaceState.update(CHANGES_VIEW_MODE_STORAGE_KEY, 'tree');
     }),
     vscode.commands.registerCommand('jvl.changesAsList', async () => {
       await changesProvider.setViewMode('list');
+      await context.workspaceState.update(CHANGES_VIEW_MODE_STORAGE_KEY, 'list');
     }),
     vscode.commands.registerCommand('jvl.untrackRepository', async (arg?: unknown) => {
       const root =
