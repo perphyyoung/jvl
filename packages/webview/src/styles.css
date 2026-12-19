@@ -1,0 +1,613 @@
+* {
+  box-sizing: border-box;
+}
+
+.jvl-app,
+.repos-root,
+.changes-root,
+.log-root {
+  height: 100%;
+  width: 100%;
+  overflow: auto;
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-foreground);
+}
+
+.empty-state {
+  padding: 16px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.empty-group {
+  padding: 4px 8px 4px 24px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+.repo-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.repo-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 6px 0 0;
+  cursor: pointer;
+}
+
+.repo-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.repo-row.is-focused {
+  background: var(--vscode-list-inactiveSelectionBackground, transparent);
+}
+
+.repo-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.repo-entry .codicon {
+  color: var(--vscode-icon-foreground);
+  flex-shrink: 0;
+}
+
+.repo-name,
+.change-name,
+.log-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-unpushed {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.badge-conflict {
+  background: var(--vscode-editorWarning-foreground, #cca700);
+  color: var(--vscode-editor-background, #000);
+}
+
+.badge-pending {
+  width: 18px;
+  height: 10px;
+  padding: 0;
+  opacity: 0.35;
+}
+
+.commit-box {
+  padding: 6px;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.commit-input {
+  width: 100%;
+  min-height: 26px;
+  max-height: 240px;
+  resize: vertical;
+  padding: 4px 6px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, transparent);
+  font: inherit;
+  outline: none;
+}
+
+.commit-input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.groups-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.group-header:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.group-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.count-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.change-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding-right: 6px;
+  cursor: pointer;
+}
+
+.change-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.change-row.folder {
+  cursor: default;
+}
+
+.change-row .codicon {
+  color: var(--vscode-icon-foreground);
+}
+
+.status-letter {
+  width: 14px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.status-modified {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.status-added {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.status-deleted {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+}
+
+.status-renamed,
+.status-copied {
+  color: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  padding: 4px 0;
+  background: var(--vscode-menu-background, var(--vscode-sideBar-background));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border, transparent));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.context-menu-item {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu-item:hover {
+  background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-menu-selectionForeground, inherit);
+}
+
+.context-menu-item.danger {
+  color: var(--vscode-errorForeground, #f48771);
+}
+
+.log-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.log-list {
+  flex: 1;
+  overflow: auto;
+}
+
+.log-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding-right: 6px;
+  cursor: pointer;
+}
+
+.log-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.graph-cell {
+  flex-shrink: 0;
+}
+
+.log-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.change-id {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  flex-shrink: 0;
+}
+
+.log-desc {
+  flex: 1;
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.chip {
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.chip-bookmark {
+  background: rgba(55, 148, 255, 0.25);
+  color: #79b8ff;
+}
+
+.chip-remote {
+  background: rgba(177, 128, 215, 0.25);
+  color: #d2a8ff;
+}
+
+.chip-tag {
+  background: rgba(137, 209, 133, 0.25);
+  color: #85e89d;
+}
+
+.chip-working {
+  background: rgba(204, 167, 0, 0.3);
+  color: #f2cc60;
+}
+
+.chip-conflict {
+  background: rgba(241, 76, 76, 0.25);
+  color: #ff7b72;
+}
+
+.chip-immutable {
+  background: rgba(241, 76, 76, 0.25);
+  color: #ff7b72;
+}
+
+.chip-empty {
+  background: rgba(137, 209, 133, 0.2);
+  color: #85e89d;
+}
+
+.commit-details-root {
+  height: 100%;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-font-family);
+}
+
+.commit-details-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 11px;
+}
+
+.commit-details-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.commit-details-ids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.commit-details-id-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--vscode-editor-foreground), transparent 86%);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vscode-editor-background), var(--vscode-foreground) 3.5%);
+  font-size: 12px;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.commit-details-id-row:hover {
+  border-color: color-mix(in srgb, var(--vscode-editor-foreground), transparent 72%);
+}
+
+.commit-details-id-label {
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.commit-details-id-value {
+  display: inline-flex;
+  align-items: center;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family), monospace;
+  font-size: 12px;
+}
+
+.commit-details-id-value.change {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.commit-details-id-value.change.immutable {
+  color: var(--vscode-descriptionForeground);
+}
+
+.change-id-prefix {
+  font-weight: bold;
+}
+
+.change-id-rest {
+  opacity: 0.6;
+}
+
+.change-id-offset {
+  color: var(--vscode-charts-purple);
+}
+
+.commit-details-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.commit-details-copy:hover {
+  background-color: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  color: var(--vscode-foreground);
+}
+
+.commit-details-copy .codicon {
+  font-size: 12px;
+}
+
+.commit-details-copy.copied {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #23d18b);
+}
+
+.commit-details-people {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.commit-details-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.person-label {
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.person-name {
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+.person-email {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-email.no-email {
+  color: var(--vscode-errorForeground);
+  opacity: 1;
+}
+
+.person-dot {
+  flex-shrink: 0;
+  margin: 0 4px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.4;
+}
+
+.person-time {
+  flex-shrink: 0;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.commit-details-message-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.commit-details-message-header h3 {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.commit-details-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.commit-details-actions button {
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.commit-details-actions button.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.commit-details-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.commit-details-message {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  padding: 6px 8px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, transparent);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 12px);
+  outline: none;
+}
+
+.commit-details-message:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.commit-details-error {
+  margin-top: 6px;
+  color: var(--vscode-errorForeground, #f48771);
+  font-size: 12px;
+}
+
+.commit-details-files {
+  margin-top: 16px;
+}
+
+.commit-details-files h3 {
+  margin: 0 0 8px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.commit-details-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 22px;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.commit-details-file:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.commit-details-file .conflict-tag {
+  color: var(--vscode-errorForeground, #f48771);
+  font-size: 11px;
+}
+
+.commit-details-readonly {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}

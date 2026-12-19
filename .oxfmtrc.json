@@ -1,0 +1,18 @@
+{
+  "printWidth": 120,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "endOfLine": "lf",
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "tmp/**",
+    "packages/webview/dist/**",
+    "media/**",
+    "jvl开发计划.md",
+    "pnpm-lock.yaml"
+  ]
+}

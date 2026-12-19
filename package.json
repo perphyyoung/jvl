@@ -1,0 +1,248 @@
+{
+  "name": "jvl",
+  "displayName": "JVL",
+  "version": "0.1.1",
+  "description": "Local-first Jujutsu (jj) UI for VS Code",
+  "categories": [
+    "Other"
+  ],
+  "license": "Apache-2.0",
+  "author": "perphyyoung",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/perphyyoung/jvl"
+  },
+  "publisher": "perphyyoung",
+  "files": [
+    "dist/**",
+    "media/**",
+    "LICENSE"
+  ],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "node esbuild.mjs && pnpm --filter @jvl/webview build",
+    "check-types": "tsc -p tsconfig.json --noEmit && pnpm --filter @jvl/webview check-types",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
+    "test": "vitest run",
+    "test:repo": "vitest run -c vitest.repo.config.mts",
+    "e2e": "pnpm build && playwright test -c playwright.config.ts",
+    "check": "pnpm format && pnpm lint && pnpm check-types && pnpm test && pnpm build",
+    "package": "pnpm vsce package --no-dependencies --target win32-x64"
+  },
+  "dependencies": {
+    "pathe": "^2.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.12.0",
+    "@types/vscode": "1.104.0",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jvl-container",
+          "title": "JVL",
+          "icon": "media/jvl.svg"
+        }
+      ]
+    },
+    "views": {
+      "jvl-container": [
+        {
+          "id": "jvl.reposView",
+          "name": "Repositories",
+          "type": "webview",
+          "icon": "$(repo)"
+        },
+        {
+          "id": "jvl.changesView",
+          "name": "Changes",
+          "type": "webview",
+          "icon": "$(diff-modified)"
+        },
+        {
+          "id": "jvl.logView",
+          "name": "JJ Log",
+          "type": "webview",
+          "icon": "$(git-commit)"
+        }
+      ]
+    },
+    "customEditors": [
+      {
+        "viewType": "jvl.commitDetailsEditor",
+        "displayName": "Commit Details",
+        "selector": [
+          {
+            "filenamePattern": "*.jj-commit"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "jvl.refreshAll",
+        "title": "Refresh Repositories",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jvl.reposSort",
+        "title": "Sort Repositories",
+        "icon": "$(list-ordered)"
+      },
+      {
+        "command": "jvl.refreshChanges",
+        "title": "Refresh Changes",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jvl.refreshLog",
+        "title": "Refresh JJ Log",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jvl.commit",
+        "title": "Commit",
+        "icon": "$(check)"
+      },
+      {
+        "command": "jvl.new",
+        "title": "New Change",
+        "icon": "$(add)"
+      },
+      {
+        "command": "jvl.changesAsTree",
+        "title": "View Changes as Tree"
+      },
+      {
+        "command": "jvl.changesAsList",
+        "title": "View Changes as List"
+      },
+      {
+        "command": "jvl.untrackRepository",
+        "title": "Untrack Repository"
+      },
+      {
+        "command": "jvl.openCommitDetails",
+        "title": "Open Commit Details"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "jvl.refreshAll",
+          "group": "navigation@1",
+          "when": "view == jvl.reposView"
+        },
+        {
+          "command": "jvl.reposSort",
+          "group": "navigation@2",
+          "when": "view == jvl.reposView"
+        },
+        {
+          "command": "jvl.commit",
+          "group": "navigation@1",
+          "when": "view == jvl.changesView"
+        },
+        {
+          "command": "jvl.refreshChanges",
+          "group": "navigation@2",
+          "when": "view == jvl.changesView"
+        },
+        {
+          "command": "jvl.new",
+          "group": "navigation@3",
+          "when": "view == jvl.changesView"
+        },
+        {
+          "command": "jvl.changesAsTree",
+          "group": "1_view@1",
+          "when": "view == jvl.changesView && !jvl.changesViewAsTree"
+        },
+        {
+          "command": "jvl.changesAsList",
+          "group": "1_view@1",
+          "when": "view == jvl.changesView && jvl.changesViewAsTree"
+        },
+        {
+          "command": "jvl.refreshLog",
+          "group": "navigation@1",
+          "when": "view == jvl.logView"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "JVL",
+      "properties": {
+        "jvl.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the jj executable. Empty uses jj from PATH."
+        },
+        "jvl.detectSubRepositories": {
+          "type": "boolean",
+          "default": true,
+          "description": "Detect jj repositories in immediate subdirectories of workspace folders."
+        },
+        "jvl.scanRepositories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra directories to scan for jj repositories."
+        },
+        "jvl.ignoredRepositories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Repository directories to ignore."
+        },
+        "jvl.changesDepth": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Mutable ancestors shown in Changes view. 0 shows all."
+        },
+        "jvl.logLimit": {
+          "type": "number",
+          "default": 200,
+          "minimum": 0,
+          "description": "Maximum commits rendered in JJ Log. 0 removes the limit."
+        },
+        "jvl.remoteLogDepth": {
+          "type": "number",
+          "default": 10,
+          "minimum": 0,
+          "description": "Remote commits shown below local commits. 0 hides them."
+        },
+        "jvl.readTimeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 1,
+          "description": "Timeout in seconds for jj read operations."
+        }
+      }
+    }
+  },
+  "activationEvents": [
+    "workspaceContains:.jj"
+  ],
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "packageManager": "pnpm@12.4.2"
+}
