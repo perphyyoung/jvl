@@ -60,3 +60,10 @@ pnpm package
 - 目录：`src/extension`（VS Code API、jj 调用）、`src/shared`（纯 TS 逻辑）、`packages/webview`（Vue 3 + Vite）、`e2e`（Playwright）。
 - 开发规范见 [AGENTS.md](./AGENTS.md)，范围与计划见 [jvl开发计划.md](./jvl开发计划.md)。
 - 日志：dev 与 e2e 写项目根 `jvl.log`；release 写 `globalStorageUri/jvl.log`。
+
+## License
+
+Apache 2.0; see [`LICENSE`](LICENSE) for details.
+
+Original work: Copyright 2026 Google LLC. Modifications in this fork are released under the same
+license.
