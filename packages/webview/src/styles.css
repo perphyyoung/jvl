@@ -522,6 +522,29 @@
   gap: 6px;
   min-width: 0;
   flex: 1;
+  position: relative;
+}
+
+.log-hover-actions {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  align-items: center;
+  gap: 2px;
+  padding-right: 20px;
+  background:
+    linear-gradient(var(--vscode-list-hoverBackground), var(--vscode-list-hoverBackground)),
+    var(--vscode-sideBar-background);
+  mask-image: linear-gradient(to right, black 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black 60%, transparent 100%);
+  z-index: 1;
+}
+
+.log-row:hover .log-hover-actions,
+.log-row:focus-within .log-hover-actions {
+  display: flex;
 }
 
 .change-id {

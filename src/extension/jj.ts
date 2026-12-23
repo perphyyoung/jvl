@@ -246,6 +246,10 @@ export class JjClient {
     await this.run(['new']);
   }
 
+  async newChild(revision: string): Promise<void> {
+    await this.run(['new', revision]);
+  }
+
   async squashFile(revision: string, filePath: string, placement: 'above' | 'below'): Promise<void> {
     const placementFlag = placement === 'above' ? '--insert-after' : '--insert-before';
     await this.run(['squash', '--from', revision, placementFlag, revision, '--keep-emptied', '--', filePath]);

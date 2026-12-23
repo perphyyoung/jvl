@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { computeGraphRows, type GraphRowLayout } from '@shared/graph';
 import type { JjLogEntry, JvlWebviewState } from '@shared/types';
 import { post } from '../bridge';
+import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue';
 
 const LANE_WIDTH = 16;
 const ROW_HEIGHT = 24;
@@ -11,9 +12,26 @@ const NODE_RADIUS = 4;
 const LANE_COLORS = ['#3794ff', '#89d185', '#cca700', '#f14c4c', '#b180d7', '#4ec9b0', '#d18616', '#d16d9e'];
 
 const props = defineProps<{ state: JvlWebviewState }>();
+const menu = ref<{ x: number; y: number; entry: JjLogEntry } | undefined>(undefined);
 
 const entries = computed<JjLogEntry[]>(() => props.state.log?.entries ?? []);
 const rows = computed<GraphRowLayout[]>(() => computeGraphRows(entries.value));
+
+const menuItems = computed<ContextMenuItem[]>(() => {
+  const current = menu.value;
+  if (!current) {
+    return [];
+  }
+  const items: ContextMenuItem[] = [{ label: 'New', action: 'newChild', icon: 'codicon-plus' }];
+  if (canEdit(current.entry)) {
+    items.push({ label: 'Edit', action: 'edit', icon: 'codicon-edit' });
+  }
+  return items;
+});
+
+function canEdit(entry: JjLogEntry): boolean {
+  return entry.is_immutable !== true && entry.is_current_working_copy !== true;
+}
 
 function openDetails(entry: JjLogEntry): void {
   if (!props.state.focusedRoot) {
@@ -23,6 +41,31 @@ function openDetails(entry: JjLogEntry): void {
     type: 'openCommitDetails',
     payload: { root: props.state.focusedRoot, changeId: entry.change_id },
   });
+}
+
+function runAction(entry: JjLogEntry, action: 'newChild' | 'edit'): void {
+  if (!props.state.focusedRoot) {
+    return;
+  }
+  post({
+    type: action,
+    payload: { root: props.state.focusedRoot, revision: entry.change_id },
+  });
+}
+
+function openMenu(event: MouseEvent, entry: JjLogEntry): void {
+  menu.value = { x: event.clientX, y: event.clientY, entry };
+}
+
+function onMenuSelect(action: string): void {
+  const current = menu.value;
+  menu.value = undefined;
+  if (!current) {
+    return;
+  }
+  if (action === 'newChild' || action === 'edit') {
+    runAction(current.entry, action);
+  }
 }
 
 function laneColor(lane: number): string {
@@ -75,6 +118,7 @@ function entryTitle(entry: JjLogEntry): string {
           :class="{ immutable: row.entry.is_immutable === true }"
           role="listitem"
           @click="openDetails(row.entry)"
+          @contextmenu.prevent="openMenu($event, row.entry)"
         >
           <svg class="graph-cell" :width="row.columns * LANE_WIDTH" :height="ROW_HEIGHT">
             <template v-for="(id, lane) in row.before" :key="`v-${lane}`">
@@ -111,6 +155,29 @@ function entryTitle(entry: JjLogEntry): string {
             <span class="log-desc" :title="row.entry.description">
               {{ entryTitle(row.entry) }}
             </span>
+            <div class="log-hover-actions" role="toolbar" aria-label="Commit Actions">
+              <button
+                type="button"
+                class="hover-action-button"
+                title="New Child"
+                aria-label="New Child"
+                data-testid="jvl-log-action-newChild"
+                @click.stop="runAction(row.entry, 'newChild')"
+              >
+                <i class="codicon codicon-plus" aria-hidden="true"></i>
+              </button>
+              <button
+                v-if="canEdit(row.entry)"
+                type="button"
+                class="hover-action-button"
+                title="Edit Commit"
+                aria-label="Edit Commit"
+                data-testid="jvl-log-action-edit"
+                @click.stop="runAction(row.entry, 'edit')"
+              >
+                <i class="codicon codicon-edit" aria-hidden="true"></i>
+              </button>
+            </div>
             <span class="chips">
               <span v-if="row.entry.is_current_working_copy" class="chip chip-working">@</span>
               <span
@@ -130,5 +197,13 @@ function entryTitle(entry: JjLogEntry): string {
         </div>
       </div>
     </div>
+    <ContextMenu
+      v-if="menu"
+      :x="menu.x"
+      :y="menu.y"
+      :items="menuItems"
+      @select="onMenuSelect"
+      @close="menu = undefined"
+    />
   </div>
 </template>

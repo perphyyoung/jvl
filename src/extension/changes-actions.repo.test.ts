@@ -121,6 +121,24 @@ describe('Changes actions (real jj)', () => {
     expect(firstAfter[0]?.changes?.map((change) => change.path)).toContain('c.txt');
   });
 
+  it('creates new child and edits revisions', async () => {
+    const client = createClient();
+    await fs.writeFile(path.join(root, 'a.txt'), 'a\n');
+    await client.status();
+    await client.commit('first');
+    const first = (await client.getLogEntries(0, 20)).find((entry) => entry.description.trim() === 'first');
+    if (!first) {
+      throw new Error('missing first commit');
+    }
+
+    await client.newChild(first.change_id);
+    const current = await client.getCurrentEntry();
+    expect(current?.parents[0]?.change_id).toBe(first.change_id);
+
+    await client.edit(first.change_id);
+    expect((await client.getCurrentEntry())?.change_id).toBe(first.change_id);
+  });
+
   it('undoes and redoes repository operations', async () => {
     const client = createClient();
     await fs.writeFile(path.join(root, 'a.txt'), 'a\n');

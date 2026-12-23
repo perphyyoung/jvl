@@ -180,6 +180,9 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       case 'newChange':
         await this.newChange();
         return;
+      case 'newChild':
+        await this._newChild((message.payload ?? {}) as RevisionPayload);
+        return;
       case 'openFile':
         await this._openFile((message.payload ?? {}) as OpenFilePayload);
         return;
@@ -409,6 +412,16 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       return;
     }
     await repo.client.edit(revision);
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _newChild(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    if (!repo) {
+      return;
+    }
+    await repo.client.newChild(revision);
     await this._manager.refreshFocused(true);
   }
 
