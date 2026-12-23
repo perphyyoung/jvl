@@ -6,10 +6,43 @@ VS Code 里的本地优先 Jujutsu (jj) UI。
 
 ## 功能
 
-- Repositories：扫描 workspace 一级子目录、聚焦、排序、刷新、变更数、冲突数、未推送数、右键 Untrack 仓库。
-- Changes：提交输入框、Working Copy 与 mutable 祖先分组（`@-n`）、树/列表切换并持久化、点击折叠目录、文件类型图标、右侧状态徽标、打开 diff、Split Above/Below、Untrack 文件/文件夹、禁止空提交。
-- JJ Log：自算 lane 提交图、chips、root 显示 `root()`、单击行打开提交详情。
-- Commit Details 自定义编辑器：查看和编辑描述、保存走 `jj describe`、revert、点击文件打开 diff、immutable 只读、外部变更刷新时保留未保存草稿。
+### Repos
+
+- 扫描 workspace 一级子目录中的仓库。
+- 聚焦仓库。
+- 仓库排序。
+- 刷新仓库。
+- 显示仓库变更数。
+- 显示仓库冲突数。
+- 显示仓库未推送数。
+- 右键 Untrack 仓库。
+
+### Changes
+
+- 提交输入框随内容自动增高。
+- 展示 mutable 祖先分组，标签带 `@-n`。
+- 树/列表视图切换。
+- 点击折叠或展开目录。
+- 行 hover 图标：Open File、Restore、Squash File(s) into Parent/Ancestor/Child。
+- 行右键菜单：Open File、Restore、Split File into New Commit Above/Below、Untrack、Squash File(s) into Parent/Ancestor/Child。
+- 文件夹右键 Untrack。
+- 点击行打开 diff。
+- Working Copy 分组头操作：Absorb、Abandon、Squash Revision into Parent/Ancestor。
+- 祖先分组头操作：Squash Revision into Parent/Ancestor、Show Details、Edit。
+- 源与目标描述都非空时，通过 `SQUASH_MSG` 编辑合并描述。
+- 禁止空提交。
+
+### JJ Log
+
+- 自算 lane 提交图。
+- 显示工作副本、bookmark、tag、冲突 chips。
+- root 提交显示为 `root()`。
+
+### 其他
+
+- 刷新使用 `op_heads` 版本比较和 VS Code `FileSystemWatcher`。
+- 统一文件日志，1 MiB 轮转。
+- `.jvl/jvl-config.json` 保存仓库追踪配置。
 
 ## 要求
 
