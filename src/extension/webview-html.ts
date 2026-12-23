@@ -32,6 +32,22 @@ function safeJsonStringify(data: unknown): string {
   });
 }
 
+let cachedCodiconRules: string | undefined;
+
+async function getCodiconRules(codiconCssPath: string): Promise<string> {
+  if (cachedCodiconRules !== undefined) {
+    return cachedCodiconRules;
+  }
+  try {
+    const raw = await fs.readFile(codiconCssPath, 'utf8');
+    cachedCodiconRules = raw.replace(/@font-face\s*\{[^}]*\}\s*/g, '').trim();
+  } catch (err: unknown) {
+    getLogger().warn(`[webview] read codicons failed ${codiconCssPath}: ${String(err)}`);
+    cachedCodiconRules = '';
+  }
+  return cachedCodiconRules;
+}
+
 export async function getWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
@@ -45,14 +61,7 @@ export async function getWebviewHtml(
     vscode.Uri.joinPath(extensionUri, 'media', 'custom-icons', 'jj-view-icons.woff2'),
   );
   const codiconCssPath = vscode.Uri.joinPath(extensionUri, 'media', 'codicons', 'codicon.css').fsPath;
-  let codiconRules = '';
-  try {
-    const raw = await fs.readFile(codiconCssPath, 'utf8');
-    codiconRules = raw.replace(/@font-face\s*\{[^}]*\}\s*/g, '').trim();
-  } catch (err: unknown) {
-    getLogger().warn(`[webview] read codicons failed ${codiconCssPath}: ${String(err)}`);
-    codiconRules = '';
-  }
+  const codiconRules = await getCodiconRules(codiconCssPath);
 
   const nonce = createNonce();
   const initialState = `<script type="application/json" id="__INITIAL_STATE__" nonce="${nonce}">${safeJsonStringify(initialData)}</script>`;

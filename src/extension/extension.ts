@@ -68,10 +68,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     changesProvider,
     logProvider,
     commitDetailsProvider,
-    vscode.window.registerWebviewViewProvider('jvl.reposView', reposProvider),
-    vscode.window.registerWebviewViewProvider('jvl.changesView', changesProvider),
-    vscode.window.registerWebviewViewProvider('jvl.logView', logProvider),
-    vscode.window.registerCustomEditorProvider(COMMIT_DETAILS_VIEW_TYPE, commitDetailsProvider),
+    vscode.window.registerWebviewViewProvider('jvl.reposView', reposProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerWebviewViewProvider('jvl.changesView', changesProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerWebviewViewProvider('jvl.logView', logProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerCustomEditorProvider(COMMIT_DETAILS_VIEW_TYPE, commitDetailsProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
   );
 
   const storedViewMode = context.workspaceState.get<'list' | 'tree'>(CHANGES_VIEW_MODE_STORAGE_KEY);

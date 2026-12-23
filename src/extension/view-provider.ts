@@ -84,14 +84,16 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
   ) {}
 
   async resolveWebviewView(webviewView: vscode.WebviewView): Promise<void> {
+    this._clearViewDisposables();
     this._view = webviewView;
     webviewView.webview.options = {
       enableScripts: true,
       localResourceRoots: [this._extensionUri],
     };
     this._updateTitle();
+    let html: string;
     try {
-      webviewView.webview.html = await getWebviewHtml(
+      html = await getWebviewHtml(
         webviewView.webview,
         this._extensionUri,
         this._mode === 'repos' ? 'JVL Repositories' : this._mode === 'changes' ? 'JVL Changes' : 'JVL Log',
@@ -101,6 +103,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       getLogger().error(`[webview] resolve failed for ${this._mode}: ${String(err)}`);
       throw err;
     }
+    if (this._view !== webviewView) {
+      return;
+    }
+    webviewView.webview.html = html;
     this._disposables.push(
       webviewView.webview.onDidReceiveMessage((message: unknown) => {
         void this._handleMessage(message).catch((err: unknown) => {
@@ -115,6 +121,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       }),
       webviewView.onDidDispose(() => {
         this._view = undefined;
+        this._clearViewDisposables();
       }),
       this._manager.onDidChange(() => {
         this._updateTitle();
@@ -122,6 +129,13 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       }),
     );
     this._postInit();
+  }
+
+  private _clearViewDisposables(): void {
+    for (const disposable of this._disposables) {
+      disposable.dispose();
+    }
+    this._disposables.length = 0;
   }
 
   private async _handleMessage(raw: unknown): Promise<void> {
@@ -581,9 +595,6 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
   }
 
   dispose(): void {
-    for (const disposable of this._disposables) {
-      disposable.dispose();
-    }
-    this._disposables.length = 0;
+    this._clearViewDisposables();
   }
 }

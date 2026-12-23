@@ -31,4 +31,14 @@ test('shows changes row hover icons and context menu', async ({ vscodeWorker }) 
   await groupHeader.click({ button: 'right' });
   await expect(changesFrame.locator('[data-testid="menu-item-abandon"]')).toBeVisible();
   await page.keyboard.press('Escape');
+
+  e2eLog.info('[e2e] hide and show JVL view without reload');
+  await changesFrame.evaluate(() => {
+    (globalThis as unknown as { __jvlMarker?: string }).__jvlMarker = 'kept';
+  });
+  await page.locator('[aria-label="JVL"]').first().click();
+  await page.locator('[aria-label="JVL"]').first().click();
+  await expect(changesFrame.locator('[data-testid="jvl-changes-root"]')).toBeVisible();
+  const marker = await changesFrame.evaluate(() => (globalThis as unknown as { __jvlMarker?: string }).__jvlMarker);
+  expect(marker).toBe('kept');
 });
