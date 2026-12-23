@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import {
+  getGroupActions,
+  getHoverActions,
+  getRowActions,
+  toMenuEntries,
+  type ChangeActionDef,
+  type ChangeGroupKind,
+  type ChangesActionId,
+} from '@shared/change-actions';
 import { buildFileTree, collectFilePaths, flattenFileTree } from '@shared/file-tree';
 import type { ChangesGroup, JjFileChange, JvlWebviewState } from '@shared/types';
 import { post } from '../bridge';
@@ -16,6 +25,11 @@ const LIST_FILE_PADDING = 20;
 interface DisplayGroup extends ChangesGroup {
   id: string;
   defaultExpanded: boolean;
+  kind: ChangeGroupKind;
+  canAbsorb: boolean;
+  canSquashIntoAncestor: boolean;
+  actions: ChangeActionDef[];
+  hoverActions: ChangeActionDef[];
 }
 
 interface StatusBadge {
@@ -34,14 +48,20 @@ interface DisplayRow {
   folder?: string;
   dirName?: string;
   badge?: StatusBadge;
+  actions: ChangeActionDef[];
+  hoverActions: ChangeActionDef[];
 }
+
+type MenuState =
+  | { x: number; y: number; kind: 'row'; group: DisplayGroup; row: DisplayRow }
+  | { x: number; y: number; kind: 'group'; group: DisplayGroup };
 
 const props = defineProps<{ state: JvlWebviewState }>();
 const draft = ref(props.state.draft);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const expanded = reactive<Record<string, boolean>>({});
 const collapsedFolders = reactive<Record<string, boolean>>({});
-const menu = ref<{ x: number; y: number; group: DisplayGroup; row: DisplayRow } | undefined>(undefined);
+const menu = ref<MenuState | undefined>(undefined);
 
 function resizeInput(): void {
   const el = textareaRef.value;
@@ -73,35 +93,43 @@ const groups = computed<DisplayGroup[]>(() => {
   if (!snapshot) {
     return [];
   }
-  const result: DisplayGroup[] = [];
+  const result: Omit<DisplayGroup, 'actions' | 'hoverActions'>[] = [];
   if (snapshot.conflictedPaths.length > 0) {
     result.push({
       id: 'conflicts',
+      kind: 'conflicts',
       changeId: '@',
       commitId: '',
       label: 'Merge Conflicts',
       description: '',
       isWorkingCopy: true,
       isMutable: true,
-      changes: snapshot.workingCopyChanges.filter((change) => change.conflicted),
+      canAbsorb: false,
+      canSquashIntoAncestor: false,
       defaultExpanded: true,
-    });
+      changes: snapshot.workingCopyChanges.filter((change) => change.conflicted),
+    } as Omit<DisplayGroup, 'actions' | 'hoverActions'>);
   }
   const conflictSet = new Set(snapshot.conflictedPaths);
   result.push({
     id: 'working-copy',
+    kind: 'working-copy',
     changeId: snapshot.currentEntry?.change_id ?? '@',
     commitId: snapshot.currentEntry?.commit_id ?? '',
     label: `Working Copy (${shortId(snapshot.currentEntry?.change_id)})`,
     description: snapshot.description,
     isWorkingCopy: true,
     isMutable: true,
-    changes: snapshot.workingCopyChanges.filter((change) => !conflictSet.has(change.path)),
+    canSquash: snapshot.parentMutable && (snapshot.currentEntry?.parents.length ?? 0) === 1,
+    canAbsorb: snapshot.currentEntry?.parents.some((parent) => parent.is_immutable !== true) ?? false,
+    canSquashIntoAncestor: snapshot.ancestors.length > 1,
     defaultExpanded: true,
+    changes: snapshot.workingCopyChanges.filter((change) => !conflictSet.has(change.path)),
   });
-  for (const ancestor of snapshot.ancestors) {
+  snapshot.ancestors.forEach((ancestor, index) => {
     result.push({
       id: `ancestor-${ancestor.changeId}`,
+      kind: 'ancestor',
       changeId: ancestor.changeId,
       commitId: ancestor.commitId,
       label: ancestor.label,
@@ -109,11 +137,22 @@ const groups = computed<DisplayGroup[]>(() => {
       isWorkingCopy: false,
       isMutable: ancestor.isMutable,
       isEmpty: ancestor.isEmpty,
-      changes: ancestor.changes,
+      canSquash: ancestor.canSquash === true,
+      canAbsorb: false,
+      canSquashIntoAncestor: index < snapshot.ancestors.length - 1,
       defaultExpanded: ancestor.isEmpty === true,
+      changes: ancestor.changes,
     });
-  }
-  return result;
+  });
+  return result.map((group) => {
+    const actions = getGroupActions({
+      groupKind: group.kind,
+      canAbsorb: group.canAbsorb,
+      canSquash: group.canSquash === true,
+      isMutable: group.isMutable,
+    });
+    return { ...group, actions, hoverActions: getHoverActions(actions) };
+  });
 });
 
 function isExpanded(group: DisplayGroup): boolean {
@@ -133,12 +172,30 @@ function toggleFolder(group: DisplayGroup, path: string): void {
   collapsedFolders[key] = !collapsedFolders[key];
 }
 
+function rowActions(group: DisplayGroup, row: DisplayRow): ChangeActionDef[] {
+  const snapshot = props.state.changes;
+  return getRowActions({
+    rowType: row.type,
+    groupKind: group.kind,
+    isMutable: group.isMutable,
+    parentMutable: group.kind === 'working-copy' && snapshot?.parentMutable === true,
+    canSquashAncestor: group.canSquash === true,
+    canSquashIntoAncestor: group.canSquashIntoAncestor,
+    hasChild: snapshot?.hasChild === true,
+  });
+}
+
+function withActions(group: DisplayGroup, row: DisplayRow): DisplayRow {
+  const actions = rowActions(group, row);
+  return { ...row, actions, hoverActions: getHoverActions(actions) };
+}
+
 function buildRows(group: DisplayGroup): DisplayRow[] {
   const changes = group.changes;
   if (props.state.viewMode === 'list') {
     return changes.map((change) => {
       const segments = change.path.split('/');
-      return {
+      return withActions(group, {
         type: 'file',
         name: segments[segments.length - 1] ?? change.path,
         dirName: segments.slice(0, -1).join('/'),
@@ -147,22 +204,26 @@ function buildRows(group: DisplayGroup): DisplayRow[] {
         change,
         paths: [change.path],
         badge: statusBadge(change),
-      };
+        actions: [],
+        hoverActions: [],
+      });
     });
   }
   const collapsed = (path: string) => isFolderCollapsed(group, path);
   return flattenFileTree(buildFileTree(changes), 0, collapsed).map(({ node, depth }) => {
     if (node.type === 'folder') {
-      return {
+      return withActions(group, {
         type: 'folder',
         name: node.name,
         path: node.path,
         depth,
         paths: collectFilePaths(node),
         folder: node.path,
-      };
+        actions: [],
+        hoverActions: [],
+      });
     }
-    return {
+    return withActions(group, {
       type: 'file',
       name: node.name,
       path: node.path,
@@ -170,7 +231,9 @@ function buildRows(group: DisplayGroup): DisplayRow[] {
       change: node.change,
       paths: [node.path],
       badge: statusBadge(node.change),
-    };
+      actions: [],
+      hoverActions: [],
+    });
   });
 }
 
@@ -218,8 +281,92 @@ function openRow(group: DisplayGroup, row: DisplayRow): void {
   });
 }
 
+function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActionId): void {
+  const snapshot = props.state.changes;
+  if (!snapshot) {
+    return;
+  }
+  const root = snapshot.root;
+  const revision = group.isWorkingCopy ? '@' : group.changeId;
+  switch (action) {
+    case 'openFile':
+      post({ type: 'openWorkingFile', payload: { root, path: row.path } });
+      return;
+    case 'restore':
+      post({ type: 'restore', payload: { root, revision, paths: row.paths } });
+      return;
+    case 'squashFilesIntoAncestor':
+      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'ancestor' } });
+      return;
+    case 'squashFilesIntoParent':
+      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'parent' } });
+      return;
+    case 'squashFilesIntoChild':
+      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'child' } });
+      return;
+    case 'splitAbove':
+    case 'splitBelow':
+      post({
+        type: 'splitFile',
+        payload: {
+          root,
+          path: row.path,
+          revision,
+          placement: action === 'splitAbove' ? 'above' : 'below',
+        },
+      });
+      return;
+    case 'untrack':
+      post({ type: 'untrack', payload: { root, paths: row.paths, folder: row.folder } });
+      return;
+    default:
+      return;
+  }
+}
+
+function runGroupAction(group: DisplayGroup, action: ChangesActionId): void {
+  const snapshot = props.state.changes;
+  if (!snapshot) {
+    return;
+  }
+  const root = snapshot.root;
+  const revision = group.kind === 'working-copy' ? '@' : group.changeId;
+  switch (action) {
+    case 'absorb':
+      post({ type: 'absorb', payload: { root } });
+      return;
+    case 'abandon':
+      post({ type: 'abandon', payload: { root, revision } });
+      return;
+    case 'squashRevisionIntoParent':
+      post({ type: 'squashRevision', payload: { root, revision, target: 'parent' } });
+      return;
+    case 'squashRevisionIntoAncestor':
+      post({ type: 'squashRevision', payload: { root, revision, target: 'ancestor' } });
+      return;
+    case 'showDetails':
+      post({ type: 'showDetails', payload: { root, revision } });
+      return;
+    case 'edit':
+      post({ type: 'edit', payload: { root, revision } });
+      return;
+    default:
+      return;
+  }
+}
+
 function openMenu(event: MouseEvent, group: DisplayGroup, row: DisplayRow): void {
-  menu.value = { x: event.clientX, y: event.clientY, group, row };
+  if (rowActions(group, row).length === 0) {
+    return;
+  }
+  menu.value = { x: event.clientX, y: event.clientY, kind: 'row', group, row };
+}
+
+function openGroupMenu(event: MouseEvent, group: DisplayGroup): void {
+  if (group.actions.length === 0) {
+    return;
+  }
+  menu.value = { x: event.clientX, y: event.clientY, kind: 'group', group };
 }
 
 function onRowKeydown(event: KeyboardEvent, group: DisplayGroup, row: DisplayRow): void {
@@ -237,18 +384,14 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   if (!current) {
     return [];
   }
-  const items: ContextMenuItem[] = [];
-  if (current.row.type === 'file') {
-    items.push({ label: 'Open Changes', action: 'open' });
-    if (current.group.isWorkingCopy || current.group.isMutable) {
-      items.push({ label: 'Split File into New Commit Above', action: 'splitAbove' });
-      items.push({ label: 'Split File into New Commit Below', action: 'splitBelow' });
-    }
-  }
-  if (current.group.isWorkingCopy) {
-    items.push({ label: 'Untrack', action: 'untrack', danger: true });
-  }
-  return items;
+  const actions = current.kind === 'row' ? rowActions(current.group, current.row) : current.group.actions;
+  return toMenuEntries(actions).map((entry) => ({
+    label: entry.label,
+    action: entry.action,
+    icon: entry.icon,
+    danger: entry.danger,
+    separatorBefore: entry.separatorBefore,
+  }));
 });
 
 function onMenuSelect(action: string): void {
@@ -257,32 +400,11 @@ function onMenuSelect(action: string): void {
   if (!current) {
     return;
   }
-  const snapshot = props.state.changes;
-  if (!snapshot) {
-    return;
-  }
-  const revision = current.group.isWorkingCopy ? '@' : current.group.changeId;
-  if (action === 'open') {
-    openRow(current.group, current.row);
-  } else if (action === 'splitAbove' || action === 'splitBelow') {
-    post({
-      type: 'splitFile',
-      payload: {
-        root: snapshot.root,
-        path: current.row.path,
-        revision,
-        placement: action === 'splitAbove' ? 'above' : 'below',
-      },
-    });
-  } else if (action === 'untrack') {
-    post({
-      type: 'untrack',
-      payload: {
-        root: snapshot.root,
-        paths: current.row.paths,
-        folder: current.row.folder,
-      },
-    });
+  const actionId = action as ChangesActionId;
+  if (current.kind === 'row') {
+    runRowAction(current.group, current.row, actionId);
+  } else {
+    runGroupAction(current.group, actionId);
   }
 }
 
@@ -323,14 +445,42 @@ function statusBadge(change: JjFileChange | undefined): StatusBadge {
       </div>
       <div class="groups-list" role="tree">
         <div v-for="group in displayGroups" :key="group.id" class="changes-group">
-          <div class="group-header" role="button" tabindex="0" @click="toggleGroup(group)">
+          <div
+            class="group-header"
+            role="button"
+            tabindex="0"
+            @click="toggleGroup(group)"
+            @contextmenu.prevent="openGroupMenu($event, group)"
+          >
             <i
               class="codicon"
               :class="group.open ? 'codicon-chevron-down' : 'codicon-chevron-right'"
               aria-hidden="true"
             ></i>
             <span class="group-label" :title="group.label">{{ group.label }}</span>
-            <span class="count-badge">{{ group.changes.length }}</span>
+            <div class="group-actions-row">
+              <div
+                v-if="group.hoverActions.length > 0"
+                class="group-hover-actions"
+                role="toolbar"
+                aria-label="Group Actions"
+              >
+                <button
+                  v-for="action in group.hoverActions"
+                  :key="action.id"
+                  type="button"
+                  class="hover-action-button"
+                  :class="{ danger: action.danger }"
+                  :title="action.label"
+                  :aria-label="action.label"
+                  :data-testid="`jvl-group-action-${action.id}`"
+                  @click.stop="runGroupAction(group, action.id)"
+                >
+                  <i v-if="action.icon" class="codicon" :class="action.icon" aria-hidden="true"></i>
+                </button>
+              </div>
+              <span class="count-badge">{{ group.changes.length }}</span>
+            </div>
           </div>
           <div v-if="group.open" class="group-rows">
             <div v-if="group.rows.length === 0" class="empty-group">No changes</div>
@@ -371,6 +521,21 @@ function statusBadge(change: JjFileChange | undefined): StatusBadge {
                   </span>
                   <span v-if="row.dirName" class="dir-name">{{ row.dirName }}</span>
                 </span>
+                <div v-if="row.hoverActions.length > 0" class="hover-actions" role="toolbar" aria-label="File Actions">
+                  <button
+                    v-for="action in row.hoverActions"
+                    :key="action.id"
+                    type="button"
+                    class="hover-action-button"
+                    :class="{ danger: action.danger }"
+                    :title="action.label"
+                    :aria-label="action.label"
+                    :data-testid="`jvl-change-action-${action.id}`"
+                    @click.stop="runRowAction(group, row, action.id)"
+                  >
+                    <i v-if="action.icon" class="codicon" :class="action.icon" aria-hidden="true"></i>
+                  </button>
+                </div>
                 <span
                   v-if="row.badge"
                   class="status-badge"

@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -136,9 +136,27 @@
       {
         "command": "jvl.openCommitDetails",
         "title": "Open Commit Details"
+      },
+      {
+        "command": "jvl.completeSquashRevision",
+        "title": "Complete Squash Revision",
+        "icon": "$(check)"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "jvl.completeSquashRevision",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "jvl.completeSquashRevision",
+          "group": "navigation",
+          "when": "resourceFilename == 'SQUASH_MSG'"
+        }
+      ],
       "view/title": [
         {
           "command": "jvl.refreshAll",

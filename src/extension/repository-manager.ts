@@ -329,6 +329,13 @@ export class RepositoryManager implements vscode.Disposable {
 
     const workingCopyChanges = current?.changes ?? [];
     const conflictedPaths = workingCopyChanges.filter((change) => change.conflicted).map((change) => change.path);
+    const parentMutable = (current?.parents.length ?? 0) > 0 && current?.parents[0]?.is_immutable !== true;
+    let hasChild = false;
+    try {
+      hasChild = (await repo.client.getChildren('@')).length > 0;
+    } catch (err: unknown) {
+      this._log.debug(`[jj] children failed for ${repo.root}: ${String(err)}`);
+    }
     const ancestors: ChangesGroup[] = ancestorEntries
       .filter((entry) => !entry.is_current_working_copy && entry.change_id !== current?.change_id)
       .map((entry, index) => ({
@@ -339,6 +346,7 @@ export class RepositoryManager implements vscode.Disposable {
         isWorkingCopy: false,
         isMutable: !entry.is_immutable,
         isEmpty: entry.is_empty,
+        canSquash: !entry.is_immutable && (entry.parents?.length ?? 0) > 0 && entry.parents[0]?.is_immutable !== true,
         changes: entry.changes ?? [],
       }));
 
@@ -351,6 +359,8 @@ export class RepositoryManager implements vscode.Disposable {
       workingCopyCount: workingCopyChanges.length,
       conflictCount: conflictedPaths.length,
       unpushedCount: unpushed,
+      parentMutable,
+      hasChild,
       ancestors,
       version,
     };

@@ -41,6 +41,9 @@ export async function getWebviewHtml(
   const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'webview.js'));
   const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'webview.css'));
   const codiconTtfUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'codicons', 'codicon.ttf'));
+  const jjIconsFontUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, 'media', 'custom-icons', 'jj-view-icons.woff2'),
+  );
   const codiconCssPath = vscode.Uri.joinPath(extensionUri, 'media', 'codicons', 'codicon.css').fsPath;
   let codiconRules = '';
   try {
@@ -75,6 +78,18 @@ export async function getWebviewHtml(
             font-display: block;
             src: url("${codiconTtfUri}") format("truetype");
         }
+        @font-face {
+            font-family: "jj-view-icons";
+            font-display: block;
+            src: url("${jjIconsFontUri}") format("woff2");
+        }
+        [class^="jj-icon-"], [class*=" jj-icon-"] {
+            font-family: "jj-view-icons" !important;
+            font-style: normal;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .jj-icon-squash-into::before { content: "\\f101"; }
         ${codiconRules}
     </style>
     <title>${title}</title>

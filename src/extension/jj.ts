@@ -174,6 +174,66 @@ export class JjClient {
     await this.run(['describe', '-r', revision, '-m', message]);
   }
 
+  async restore(paths: readonly string[], options: { changesIn?: string } = {}): Promise<void> {
+    if (paths.length === 0) {
+      return;
+    }
+    const args = ['restore'];
+    if (options.changesIn) {
+      args.push('--changes-in', options.changesIn);
+    }
+    args.push('--', ...paths);
+    await this.run(args);
+  }
+
+  async squashRevision(options: {
+    revision: string;
+    into?: string;
+    paths?: readonly string[];
+    useDestinationMessage?: boolean;
+    message?: string;
+  }): Promise<void> {
+    const args = ['squash'];
+    if (options.into) {
+      args.push('--from', options.revision, '--into', options.into);
+    } else {
+      args.push('-r', options.revision);
+    }
+    if (options.useDestinationMessage) {
+      args.push('-u');
+    }
+    if (options.message) {
+      args.push('-m', options.message);
+    }
+    const paths = options.paths ?? [];
+    if (paths.length > 0) {
+      args.push('--', ...paths);
+    }
+    await this.run(args);
+  }
+
+  async getChildren(revision = '@'): Promise<string[]> {
+    const output = await this.run(['log', '-r', `children(${revision})`, '--no-graph', '-T', 'change_id ++ "\\n"'], {
+      ignoreWorkingCopy: true,
+    });
+    return output
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  }
+
+  async absorb(): Promise<void> {
+    await this.run(['absorb']);
+  }
+
+  async abandon(revision: string): Promise<void> {
+    await this.run(['abandon', revision]);
+  }
+
+  async edit(revision: string): Promise<void> {
+    await this.run(['edit', revision]);
+  }
+
   async newChange(): Promise<void> {
     await this.run(['new']);
   }

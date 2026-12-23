@@ -69,6 +69,7 @@ export interface ChangesGroup {
   isWorkingCopy: boolean;
   isMutable: boolean;
   isEmpty?: boolean;
+  canSquash?: boolean;
   changes: JjFileChange[];
 }
 
@@ -81,6 +82,8 @@ export interface ChangesSnapshot {
   workingCopyCount: number;
   conflictCount: number;
   unpushedCount?: number;
+  parentMutable: boolean;
+  hasChild: boolean;
   ancestors: ChangesGroup[];
   version: string;
 }

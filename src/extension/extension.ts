@@ -4,6 +4,7 @@ import { CommitDetailsEditorProvider, COMMIT_DETAILS_VIEW_TYPE, openCommitDetail
 import { JjClient } from './jj';
 import { getLogger, initLogger, LOG_FILE_NAME } from './logger';
 import { RepositoryManager } from './repository-manager';
+import { completeSquashMessage, findActiveSquashMessagePath, isSquashMessageFile } from './squash-message';
 import { JvlWebviewProvider } from './view-provider';
 
 const CHANGES_VIEW_MODE_STORAGE_KEY = 'jvl.changesViewMode';
@@ -118,6 +119,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
       }
       const changeId = payload.changeId ?? manager.focusedRepo?.snapshot?.currentEntry?.change_id ?? '@';
       await openCommitDetails(root, changeId);
+    }),
+    vscode.commands.registerCommand('jvl.completeSquashRevision', async () => {
+      const messagePath = findActiveSquashMessagePath();
+      if (!messagePath) {
+        return;
+      }
+      await completeSquashMessage(messagePath, manager);
+    }),
+    vscode.window.tabGroups.onDidChangeTabs((event) => {
+      for (const tab of event.closed) {
+        if (tab.input instanceof vscode.TabInputText && isSquashMessageFile(tab.input.uri.fsPath)) {
+          void completeSquashMessage(tab.input.uri.fsPath, manager);
+        }
+      }
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (

@@ -11,8 +11,15 @@ import type { JvlViewMode, JvlWebviewState, RepoRow, RepoSortKey } from '../shar
 import { openCommitDetails } from './commit-details';
 import { writeIgnoreRules } from './jj';
 import { getLogger, type LogLevel } from './logger';
-import type { RepositoryManager } from './repository-manager';
+import type { RepositoryManager, RepoState } from './repository-manager';
+import { beginSquashMessageEdit } from './squash-message';
 import { getWebviewHtml } from './webview-html';
+
+function toStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    : [];
+}
 
 interface OpenFilePayload {
   root?: string;
@@ -33,6 +40,28 @@ interface UntrackPayload {
   root?: string;
   paths?: string[];
   folder?: string;
+}
+
+interface RestorePayload {
+  root?: string;
+  revision?: string;
+  paths?: unknown;
+}
+
+interface SquashFilesPayload {
+  root?: string;
+  revision?: string;
+  paths?: unknown;
+  target?: 'parent' | 'ancestor' | 'child';
+}
+
+interface RevisionPayload {
+  root?: string;
+  revision?: string;
+}
+
+interface SquashRevisionPayload extends RevisionPayload {
+  target?: 'parent' | 'ancestor';
 }
 
 function isLogLevel(value: unknown): value is LogLevel {
@@ -143,11 +172,46 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       case 'openFile':
         await this._openFile((message.payload ?? {}) as OpenFilePayload);
         return;
+      case 'openWorkingFile': {
+        const payload = (message.payload ?? {}) as { root?: string; path?: string };
+        const repo = this._resolveRepo(payload.root);
+        if (repo && payload.path) {
+          await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(repo.root, payload.path)));
+        }
+        return;
+      }
       case 'splitFile':
         await this._splitFile((message.payload ?? {}) as SplitFilePayload);
         return;
       case 'untrack':
         await this._untrack((message.payload ?? {}) as UntrackPayload);
+        return;
+      case 'restore':
+        await this._restore((message.payload ?? {}) as RestorePayload);
+        return;
+      case 'squashFiles':
+        await this._squashFiles((message.payload ?? {}) as SquashFilesPayload);
+        return;
+      case 'absorb':
+        await this._absorb((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'abandon':
+        await this._abandon((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'edit':
+        await this._edit((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'showDetails': {
+        const payload = (message.payload ?? {}) as RevisionPayload;
+        const root = payload.root ?? this._manager.focusedRoot;
+        const revision = payload.revision ?? '@';
+        if (root) {
+          await openCommitDetails(root, revision);
+        }
+        return;
+      }
+      case 'squashRevision':
+        await this._squashRevision((message.payload ?? {}) as SquashRevisionPayload);
         return;
       case 'untrackRepository': {
         const root = typeof message.payload?.root === 'string' ? message.payload.root : undefined;
@@ -167,6 +231,174 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       default:
         return;
     }
+  }
+
+  private _resolveRepo(root: string | undefined): RepoState | undefined {
+    return this._manager.getRepo(root ?? this._manager.focusedRoot);
+  }
+
+  private _ancestorItems(repo: RepoState, revision: string): Array<{ label: string; value: string }> {
+    const ancestors = repo.snapshot?.ancestors ?? [];
+    let candidates = ancestors;
+    if (revision !== '@') {
+      const index = ancestors.findIndex((ancestor) => ancestor.changeId === revision);
+      candidates =
+        index >= 0 ? ancestors.slice(index + 1) : ancestors.filter((ancestor) => ancestor.changeId !== revision);
+    }
+    return candidates.map((ancestor) => ({ label: ancestor.label, value: ancestor.changeId }));
+  }
+
+  private async _restore(payload: RestorePayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const paths = toStringArray(payload.paths);
+    const revision = payload.revision ?? '@';
+    if (!repo || paths.length === 0) {
+      return;
+    }
+    await repo.client.restore(paths, revision === '@' ? {} : { changesIn: revision });
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _squashFiles(payload: SquashFilesPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const paths = toStringArray(payload.paths);
+    const revision = payload.revision ?? '@';
+    if (!repo || paths.length === 0 || !payload.target) {
+      return;
+    }
+    let into: string | undefined;
+    if (payload.target === 'ancestor') {
+      const items = this._ancestorItems(repo, revision);
+      if (items.length === 0) {
+        await vscode.window.showInformationMessage('No mutable ancestors to squash into.');
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(items, {
+        placeHolder: 'Select which ancestor to squash into',
+      });
+      if (!picked) {
+        return;
+      }
+      into = picked.value;
+    } else if (payload.target === 'child') {
+      const children = await repo.client.getChildren(revision);
+      if (children.length === 0) {
+        const display = revision === '@' ? 'the working copy' : revision;
+        await vscode.window.showErrorMessage(`No child commits to squash changes into for ${display}.`);
+        return;
+      }
+      if (children.length === 1) {
+        into = children[0];
+      } else {
+        const picked = await vscode.window.showQuickPick(
+          children.map((id) => ({ label: id, value: id })),
+          { placeHolder: `Select child commit for ${revision}` },
+        );
+        if (!picked) {
+          return;
+        }
+        into = picked.value;
+      }
+    }
+    await repo.client.squashRevision({ revision, paths, into, useDestinationMessage: true });
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _squashRevision(payload: SquashRevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    const target = payload.target ?? 'parent';
+    if (!repo) {
+      return;
+    }
+    const [entry] = await repo.client.getLog(revision, 1, true);
+    if (!entry) {
+      return;
+    }
+    let targetRevision: string | undefined;
+    if (target === 'parent') {
+      if (entry.parents.length === 0) {
+        await vscode.window.showErrorMessage('Cannot squash a root revision.');
+        return;
+      }
+      if (entry.parents.length === 1) {
+        targetRevision = entry.parents[0].commit_id;
+      } else {
+        const picked = await vscode.window.showQuickPick(
+          entry.parents.map((parent) => ({
+            label: parent.change_id.slice(0, 8),
+            description: parent.commit_id.slice(0, 12),
+            value: parent.commit_id,
+          })),
+          { placeHolder: 'Select which parent to squash into' },
+        );
+        if (!picked) {
+          return;
+        }
+        targetRevision = picked.value;
+      }
+    } else {
+      const items = this._ancestorItems(repo, revision);
+      if (items.length === 0) {
+        await vscode.window.showInformationMessage('No mutable ancestors to squash into.');
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(items, {
+        placeHolder: 'Select which ancestor to squash into',
+      });
+      if (!picked) {
+        return;
+      }
+      targetRevision = picked.value;
+    }
+    if (!targetRevision) {
+      return;
+    }
+    const [targetEntry] = await repo.client.getLog(targetRevision, 1, false);
+    const sourceDescription = entry.description ?? '';
+    const targetDescription = targetEntry?.description ?? '';
+    if (sourceDescription.trim().length > 0 && targetDescription.trim().length > 0) {
+      await beginSquashMessageEdit({
+        root: repo.root,
+        revision,
+        into: targetRevision,
+        sourceDescription,
+        targetDescription,
+      });
+      return;
+    }
+    await repo.client.squashRevision({ revision, into: targetRevision });
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _absorb(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    if (!repo) {
+      return;
+    }
+    await repo.client.absorb();
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _abandon(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    if (!repo) {
+      return;
+    }
+    await repo.client.abandon(revision);
+    await this._manager.refreshFocused(true);
+    void vscode.window.showInformationMessage('Abandoned 1 change.');
+  }
+
+  private async _edit(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    if (!repo) {
+      return;
+    }
+    await repo.client.edit(revision);
+    await this._manager.refreshFocused(true);
   }
 
   private _statePayload(): JvlWebviewState {

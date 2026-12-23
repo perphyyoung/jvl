@@ -82,34 +82,34 @@ jvl/
 
 ### P0 交互框架
 
-- [ ] `src/shared/change-actions.ts`：按行类型与分组状态计算动作列表，补单测。
-- [ ] `ContextMenu.vue` 对齐原项目：图标、分组分隔线、Esc/上下键、点击外部/右键关闭、视口边缘防溢出。
-- [ ] 文件行 hover 图标容器：状态徽标左侧，仅 hover/focus-within 显示；文件夹行无 hover 图标。
-- [ ] 文件行动作：Open Changes（hover + 菜单）、Split Above/Below（菜单）、Untrack（working copy，菜单）。
-- [ ] 文件夹行动作：Untrack（working copy，菜单）。
-- [ ] 样式对齐原项目：18×18 图标按钮、hover 背景、danger 态、状态徽标固定最右。
+- [x] `src/shared/change-actions.ts`：按行类型与分组状态计算动作列表，补单测。
+- [x] `ContextMenu.vue` 对齐原项目：图标、分组分隔线、Esc/上下键、点击外部/右键关闭、视口边缘防溢出。
+- [x] 文件行 hover 图标容器：状态徽标左侧，仅 hover/focus-within 显示；文件夹行无 hover 图标。
+- [x] 文件行动作：Open Changes（hover + 菜单）、Split Above/Below（菜单）、Untrack（working copy，菜单）。
+- [x] 文件夹行动作：Untrack（working copy，菜单）。
+- [x] 样式对齐原项目：18×18 图标按钮、hover 背景、danger 态、状态徽标固定最右。
 
 ### P1 文件级 jj 操作
 
-- [ ] Restore：`jj restore [--changes-in <rev>] -- <paths>`；hover + 菜单；所有文件行。
-- [ ] Squash Files into Parent：`jj squash -r <rev> -u -- <paths>`；条件父提交 mutable。
-- [ ] Squash Files into Ancestor：QuickPick 选 mutable 祖先，`jj squash --from <rev> --into <ancestor> -u -- <paths>`；条件存在多个祖先。
-- [ ] Squash Files into Child：0 个子提交报错，1 个自动选，多个 QuickPick；`jj squash --from <rev> --into <child> -u -- <paths>`；条件非 working copy 或有子提交。
-- [ ] 快照补充字段：`parentMutable`、`hasChild`、`canSquash`、`multipleAncestors`；host 边界 Zod 校验。
-- [ ] `JjClient` 新增：`restore`、`squashRevision`、`getChildren`。
-- [ ] repo 测试覆盖 restore 与三种 squash files。
+- [x] Restore：`jj restore [--changes-in <rev>] -- <paths>`；hover + 菜单；所有文件行。
+- [x] Squash Files into Parent：`jj squash -r <rev> -u -- <paths>`；条件父提交 mutable。
+- [x] Squash Files into Ancestor：QuickPick 选 mutable 祖先，`jj squash --from <rev> --into <ancestor> -u -- <paths>`；条件存在多个祖先。
+- [x] Squash Files into Child：0 个子提交报错，1 个自动选，多个 QuickPick；`jj squash --from <rev> --into <child> -u -- <paths>`；条件非 working copy 或有子提交。
+- [x] 快照补充字段：`parentMutable`、`hasChild`、`canSquash`；`multipleAncestors` 由 webview 按祖先列表计算。
+- [x] `JjClient` 新增：`restore`、`squashRevision`、`getChildren`。
+- [x] repo 测试覆盖 restore 与三种 squash files。
 
 ### P2 分组级操作（分组头 hover + 右键）
 
-- [ ] Working Copy 组：Absorb（`jj absorb`）、Abandon（`jj abandon <rev>`）；按条件显示。
-- [ ] Ancestor 组：Squash into Parent、Squash into Ancestor、Show Details（复用 `openCommitDetails`）、Edit（`jj edit <rev>`）。
-- [ ] 描述合并对齐原项目：源与目标描述都非空时走临时 `SQUASH_MSG` 编辑 + 完成命令；否则直接 `jj squash --from <rev> --into <target>`。
-- [ ] `JjClient` 新增：`absorb`、`abandon`、`edit`；祖先 QuickPick 排除当前 revision。
-- [ ] repo 测试覆盖 absorb、abandon、edit、squash revision into parent/ancestor。
+- [x] Working Copy 组：Absorb（`jj absorb`）、Abandon（`jj abandon <rev>`）；按条件显示。
+- [x] Ancestor 组：Squash into Parent、Squash into Ancestor、Show Details（复用 `openCommitDetails`）、Edit（`jj edit <rev>`）。
+- [x] 描述合并对齐原项目：源与目标描述都非空时走临时 `SQUASH_MSG` 编辑 + 完成命令；否则直接 `jj squash --from <rev> --into <target>`。
+- [x] `JjClient` 新增：`absorb`、`abandon`、`edit`；祖先 QuickPick 排除当前 revision。
+- [x] repo 测试覆盖 absorb、abandon、edit、squash revision into parent/ancestor。
 
 ### P3 验证与收尾
 
-- [ ] 单测：动作规则（working copy、mutable 祖先、immutable、多祖先、有子提交、文件夹）。
-- [ ] e2e：hover 图标、右键菜单分组、Open Changes、Split、Untrack、Restore、分组动作入口。
-- [ ] 全量 `pnpm check`、`pnpm test:repo`、`pnpm e2e`。
-- [ ] 确认菜单中无 `Show Multi-File Diff`。
+- [x] 单测：动作规则（working copy、mutable 祖先、immutable、多祖先、有子提交、文件夹）。
+- [x] e2e：hover 图标、右键菜单分组、Open Changes、Split、Untrack、Restore、分组动作入口。
+- [x] 全量 `pnpm check`、`pnpm test:repo`、`pnpm e2e`。
+- [x] 确认菜单中无 `Show Multi-File Diff`。
