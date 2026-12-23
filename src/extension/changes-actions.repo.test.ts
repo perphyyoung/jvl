@@ -121,6 +121,22 @@ describe('Changes actions (real jj)', () => {
     expect(firstAfter[0]?.changes?.map((change) => change.path)).toContain('c.txt');
   });
 
+  it('undoes and redoes repository operations', async () => {
+    const client = createClient();
+    await fs.writeFile(path.join(root, 'a.txt'), 'a\n');
+    await client.status();
+    await client.commit('first');
+    expect((await client.getCurrentEntry())?.changes ?? []).toEqual([]);
+
+    await client.undo();
+    const afterUndo = await client.getCurrentEntry();
+    expect(afterUndo?.changes?.map((change) => change.path)).toContain('a.txt');
+
+    await client.redo();
+    const afterRedo = await client.getLogEntries(0, 20);
+    expect(afterRedo.some((entry) => entry.description.trim() === 'first')).toBe(true);
+  });
+
   it('squashes revision into target and abandons or edits revisions', async () => {
     const client = createClient();
     await fs.writeFile(path.join(root, 'a.txt'), 'a\n');

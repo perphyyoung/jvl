@@ -234,6 +234,14 @@ export class JjClient {
     await this.run(['edit', revision]);
   }
 
+  async undo(): Promise<void> {
+    await this.run(['undo']);
+  }
+
+  async redo(): Promise<void> {
+    await this.run(['redo']);
+  }
+
   async newChange(): Promise<void> {
     await this.run(['new']);
   }

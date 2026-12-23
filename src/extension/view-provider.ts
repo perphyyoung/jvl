@@ -166,9 +166,6 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       case 'refreshChanges':
         await this._manager.refreshFocused(true);
         return;
-      case 'refreshLog':
-        await this._manager.refreshFocusedLog(true);
-        return;
       case 'draft': {
         const root = this._manager.focusedRoot;
         const description = typeof message.payload?.description === 'string' ? message.payload.description : '';

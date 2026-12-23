@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -107,9 +107,14 @@
         "icon": "$(refresh)"
       },
       {
-        "command": "jvl.refreshLog",
-        "title": "Refresh JJ Log",
-        "icon": "$(refresh)"
+        "command": "jvl.undo",
+        "title": "Undo",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "jvl.redo",
+        "title": "Redo",
+        "icon": "$(redo)"
       },
       {
         "command": "jvl.commit",
@@ -194,8 +199,13 @@
           "when": "view == jvl.changesView && jvl.changesViewAsTree"
         },
         {
-          "command": "jvl.refreshLog",
+          "command": "jvl.undo",
           "group": "navigation@1",
+          "when": "view == jvl.logView"
+        },
+        {
+          "command": "jvl.redo",
+          "group": "navigation@2",
           "when": "view == jvl.logView"
         }
       ]

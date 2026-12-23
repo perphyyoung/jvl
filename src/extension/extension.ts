@@ -85,6 +85,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
   const storedViewMode = context.workspaceState.get<'list' | 'tree'>(CHANGES_VIEW_MODE_STORAGE_KEY);
   await changesProvider.setViewMode(storedViewMode === 'tree' ? 'tree' : 'list');
 
+  let undoRedoBusy = false;
+  const runUndoRedo = async (action: 'undo' | 'redo'): Promise<void> => {
+    if (undoRedoBusy) {
+      return;
+    }
+    const repo = manager.focusedRepo;
+    if (!repo) {
+      return;
+    }
+    undoRedoBusy = true;
+    try {
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: action === 'undo' ? 'Undoing...' : 'Redoing...' },
+        () => (action === 'undo' ? repo.client.undo() : repo.client.redo()),
+      );
+      await manager.refreshFocused(true);
+    } catch (err: unknown) {
+      getLogger().warn(`[jj] ${action} failed for ${repo.root}: ${String(err)}`);
+      void vscode.window.showErrorMessage(`JVL: ${String(err)}`);
+    } finally {
+      undoRedoBusy = false;
+    }
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand('jvl.refreshAll', async () => {
       await manager.scan();
@@ -95,9 +119,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     vscode.commands.registerCommand('jvl.refreshChanges', async () => {
       await manager.refreshFocused(true);
     }),
-    vscode.commands.registerCommand('jvl.refreshLog', async () => {
-      await manager.refreshFocusedLog(true);
-    }),
+    vscode.commands.registerCommand('jvl.undo', () => runUndoRedo('undo')),
+    vscode.commands.registerCommand('jvl.redo', () => runUndoRedo('redo')),
     vscode.commands.registerCommand('jvl.commit', async () => {
       await changesProvider.commitFocused();
     }),
