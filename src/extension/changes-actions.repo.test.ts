@@ -139,6 +139,33 @@ describe('Changes actions (real jj)', () => {
     expect((await client.getCurrentEntry())?.change_id).toBe(first.change_id);
   });
 
+  it('sets and advances bookmarks', async () => {
+    const client = createClient();
+    await fs.writeFile(path.join(root, 'a.txt'), 'a\n');
+    await client.status();
+    await client.commit('first');
+    const first = await findEntry(client, 'first');
+    if (!first) {
+      throw new Error('missing first commit');
+    }
+
+    await client.moveBookmark('feat', first.change_id);
+    const withBookmark = await client.getLog(first.change_id, 1, false);
+    expect(withBookmark[0]?.bookmarks.map((bookmark) => bookmark.name)).toContain('feat');
+
+    await fs.writeFile(path.join(root, 'b.txt'), 'b\n');
+    await client.status();
+    await client.commit('second');
+    const second = await findEntry(client, 'second');
+    if (!second) {
+      throw new Error('missing second commit');
+    }
+
+    await client.advanceBookmark(second.change_id);
+    const advanced = await client.getLog(second.change_id, 1, false);
+    expect(advanced[0]?.bookmarks.map((bookmark) => bookmark.name)).toContain('feat');
+  });
+
   it('undoes and redoes repository operations', async () => {
     const client = createClient();
     await fs.writeFile(path.join(root, 'a.txt'), 'a\n');

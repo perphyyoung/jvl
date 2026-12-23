@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -262,6 +262,11 @@
           "default": 120,
           "minimum": 1,
           "description": "Timeout in seconds for jj read operations."
+        },
+        "jvl.uploadCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Custom upload command run through jj (default: 'git push'). Arguments are split by whitespace and '-r <revision>' is appended."
         }
       }
     }

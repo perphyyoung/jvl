@@ -17,6 +17,17 @@ const menu = ref<{ x: number; y: number; entry: JjLogEntry } | undefined>(undefi
 const entries = computed<JjLogEntry[]>(() => props.state.log?.entries ?? []);
 const rows = computed<GraphRowLayout[]>(() => computeGraphRows(entries.value));
 
+type LogAction = 'newChild' | 'edit' | 'setBookmark' | 'advanceBookmark' | 'advanceBookmarkAndUpload' | 'upload';
+
+const LOG_ACTIONS: readonly LogAction[] = [
+  'newChild',
+  'edit',
+  'setBookmark',
+  'advanceBookmark',
+  'advanceBookmarkAndUpload',
+  'upload',
+];
+
 const menuItems = computed<ContextMenuItem[]>(() => {
   const current = menu.value;
   if (!current) {
@@ -26,11 +37,32 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   if (canEdit(current.entry)) {
     items.push({ label: 'Edit', action: 'edit', icon: 'codicon-edit' });
   }
+  items.push(
+    { label: 'Set Bookmark', action: 'setBookmark', icon: 'codicon-bookmark' },
+    { label: 'Advance Bookmark', action: 'advanceBookmark', icon: 'codicon-bookmark' },
+  );
+  if (canUpload(current.entry)) {
+    items.push(
+      { label: 'Advance Bookmark & Upload', action: 'advanceBookmarkAndUpload', icon: 'codicon-cloud-upload' },
+      { label: 'Upload', action: 'upload', icon: 'codicon-cloud-upload' },
+    );
+  }
   return items;
 });
 
 function canEdit(entry: JjLogEntry): boolean {
   return entry.is_immutable !== true && entry.is_current_working_copy !== true;
+}
+
+function canUpload(entry: JjLogEntry): boolean {
+  return entry.is_immutable !== true;
+}
+
+function actionRevision(entry: JjLogEntry, action: LogAction): string {
+  if ((action === 'upload' || action === 'advanceBookmarkAndUpload') && entry.is_current_working_copy === true) {
+    return '@';
+  }
+  return entry.change_id;
 }
 
 function openDetails(entry: JjLogEntry): void {
@@ -43,13 +75,13 @@ function openDetails(entry: JjLogEntry): void {
   });
 }
 
-function runAction(entry: JjLogEntry, action: 'newChild' | 'edit'): void {
+function runAction(entry: JjLogEntry, action: LogAction): void {
   if (!props.state.focusedRoot) {
     return;
   }
   post({
     type: action,
-    payload: { root: props.state.focusedRoot, revision: entry.change_id },
+    payload: { root: props.state.focusedRoot, revision: actionRevision(entry, action) },
   });
 }
 
@@ -63,8 +95,8 @@ function onMenuSelect(action: string): void {
   if (!current) {
     return;
   }
-  if (action === 'newChild' || action === 'edit') {
-    runAction(current.entry, action);
+  if (LOG_ACTIONS.includes(action as LogAction)) {
+    runAction(current.entry, action as LogAction);
   }
 }
 

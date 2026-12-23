@@ -26,10 +26,21 @@ test('shows new child and edit actions on log rows', async ({ vscodeWorker }) =>
   const menu = logFrame.locator('[data-testid="jvl-context-menu"]');
   await expect(menu.locator('[data-testid="menu-item-newChild"]')).toBeVisible();
   await expect(menu.locator('[data-testid="menu-item-edit"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-setBookmark"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-advanceBookmark"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-advanceBookmarkAndUpload"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-upload"]')).toBeVisible();
   await page.keyboard.press('Escape');
 
   const immutableRow = rows.last();
   await immutableRow.hover();
   await expect(immutableRow.locator('[data-testid="jvl-log-action-newChild"]')).toBeVisible();
   await expect(immutableRow.locator('[data-testid="jvl-log-action-edit"]')).toHaveCount(0);
+
+  await immutableRow.click({ button: 'right' });
+  await expect(menu.locator('[data-testid="menu-item-setBookmark"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-advanceBookmark"]')).toBeVisible();
+  await expect(menu.locator('[data-testid="menu-item-advanceBookmarkAndUpload"]')).toHaveCount(0);
+  await expect(menu.locator('[data-testid="menu-item-upload"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });

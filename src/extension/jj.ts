@@ -10,6 +10,7 @@ import {
   LOG_ENTRY_WITHOUT_CHANGES_SCHEMA,
   LOG_ENTRY_WITH_CHANGES_SCHEMA,
 } from '../shared/jj-template';
+import { UPLOAD_TIMEOUT_MS } from '../shared/upload';
 import type { JjBookmark, JjLogEntry } from '../shared/types';
 
 export interface JjClientOptions {
@@ -143,6 +144,18 @@ export class JjClient {
       .map((line) => line.trim())
       .filter((line) => line.length > 0)
       .map((line) => JjBookmarkSchema.parse(this.parseJsonLine(line)));
+  }
+
+  async moveBookmark(name: string, revision: string): Promise<void> {
+    await this.run(['bookmark', 'set', name, '-r', revision, '--allow-backwards']);
+  }
+
+  async advanceBookmark(revision: string): Promise<void> {
+    await this.run(['bookmark', 'advance', '--to', revision]);
+  }
+
+  async upload(subcommand: string, args: readonly string[], revision: string): Promise<void> {
+    await this.run([subcommand, ...args, '-r', revision], { timeoutMs: UPLOAD_TIMEOUT_MS });
   }
 
   async getUnpushedCount(): Promise<number | undefined> {

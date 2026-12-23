@@ -8,6 +8,7 @@ import {
   sortRepos,
 } from '../shared/sort-repos';
 import type { JvlViewMode, JvlWebviewState, RepoRow, RepoSortKey } from '../shared/types';
+import { parseUploadCommand, resolveUploadRevision } from '../shared/upload';
 import { openCommitDetails } from './commit-details';
 import { writeIgnoreRules } from './jj';
 import { getLogger, type LogLevel } from './logger';
@@ -182,6 +183,18 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
         return;
       case 'newChild':
         await this._newChild((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'setBookmark':
+        await this._setBookmark((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'advanceBookmark':
+        await this._advanceBookmark((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'advanceBookmarkAndUpload':
+        await this._advanceBookmarkAndUpload((message.payload ?? {}) as RevisionPayload);
+        return;
+      case 'upload':
+        await this._upload((message.payload ?? {}) as RevisionPayload);
         return;
       case 'openFile':
         await this._openFile((message.payload ?? {}) as OpenFilePayload);
@@ -423,6 +436,92 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
     await repo.client.newChild(revision);
     await this._manager.refreshFocused(true);
+  }
+
+  private async _setBookmark(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    if (!repo) {
+      return;
+    }
+    const bookmarks = (await repo.client.getBookmarks()).filter((bookmark) => !bookmark.remote);
+    const items: Array<vscode.QuickPickItem & { value?: string }> = bookmarks.map((bookmark) => ({
+      label: bookmark.name,
+      description: 'Move bookmark',
+      value: bookmark.name,
+    }));
+    items.push({ label: 'New bookmark...', description: 'Create a new bookmark' });
+    const picked = await vscode.window.showQuickPick(items, {
+      placeHolder: 'Select a bookmark to move, or type a new name to create',
+    });
+    if (!picked) {
+      return;
+    }
+    let name = picked.value;
+    if (!name) {
+      const input = await vscode.window.showInputBox({ prompt: 'Bookmark name', placeHolder: 'Bookmark name' });
+      name = input?.trim();
+      if (!name) {
+        return;
+      }
+    }
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Window, title: `Setting bookmark ${name}...` },
+      () => repo.client.moveBookmark(name, revision),
+    );
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _advanceBookmark(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    const revision = payload.revision ?? '@';
+    if (!repo) {
+      return;
+    }
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Window, title: `Advancing bookmarks to ${revision.substring(0, 8)}...` },
+      () => repo.client.advanceBookmark(revision),
+    );
+    await this._manager.refreshFocused(true);
+  }
+
+  private async _advanceBookmarkAndUpload(payload: RevisionPayload): Promise<void> {
+    await this._advanceBookmark(payload);
+    await this._upload(payload);
+  }
+
+  private async _upload(payload: RevisionPayload): Promise<void> {
+    const repo = this._resolveRepo(payload.root);
+    if (!repo) {
+      return;
+    }
+    const revision = payload.revision ?? '@';
+    const currentEntry = revision === '@' ? await repo.client.getCurrentEntry() : undefined;
+    const target = resolveUploadRevision(revision, currentEntry);
+    const configCommand = vscode.workspace
+      .getConfiguration('jvl', vscode.Uri.file(repo.root))
+      .get<string>('uploadCommand');
+    const customCommand = (configCommand ?? '').trim();
+    const { subcommand, args } = parseUploadCommand(customCommand);
+    const displayRev = target.length > 12 ? target.substring(0, 8) : target;
+    try {
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: `Uploading revision ${displayRev}...` },
+        () => repo.client.upload(subcommand, args, target),
+      );
+      await this._manager.refreshFocused(true);
+      void vscode.window.showInformationMessage('Upload successful');
+    } catch (err: unknown) {
+      getLogger().warn(`[jj] upload failed in ${repo.root}: ${String(err)}`);
+      const configure = 'Configure Upload...';
+      const selection = await vscode.window.showErrorMessage(
+        `Upload failed: ${String(err)}`,
+        ...(customCommand ? [] : [configure]),
+      );
+      if (selection === configure) {
+        await vscode.commands.executeCommand('workbench.action.openSettings', 'jvl.uploadCommand');
+      }
+    }
   }
 
   private _statePayload(): JvlWebviewState {
