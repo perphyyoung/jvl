@@ -6,6 +6,7 @@ import { downloadAndUnzipVSCode, SilentReporter } from '@vscode/test-electron';
 import { e2eLog } from './e2e-logger';
 
 const VSCODE_VERSION = '1.145.0';
+const OPERATION_TIMEOUT_MS = 10_000;
 const FRAME_POLL_MS = 50;
 const FIXED_VSCODE_EXECUTABLE = path.join(
   process.cwd(),
@@ -17,7 +18,10 @@ const FIXED_VSCODE_EXECUTABLE = path.join(
 export interface VSCodeWorker {
   app: ElectronApplication;
   page: Page;
+  workspace: string;
   repo: string;
+  repoName: string;
+  currentFile?: string;
   jjConfig: string;
   cleanup: () => Promise<void>;
 }
@@ -40,16 +44,8 @@ export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWor
   const tmpRoot = path.join(projectRoot, 'tmp');
   await fs.mkdir(tmpRoot, { recursive: true });
   const workspace = await fs.mkdtemp(path.join(tmpRoot, `e2e-workspace-w${workerIndex}-`));
-  const repo = path.join(workspace, 'demo');
-  await fs.mkdir(repo, { recursive: true });
   const jjConfig = path.join(tmpRoot, `e2e-jj-config-${path.basename(workspace)}.toml`);
   await fs.writeFile(jjConfig, 'user.name = "E2E"\nuser.email = "e2e@example.com"\n');
-  execFileSync('jj', ['git', 'init', '--colocate'], {
-    cwd: repo,
-    env: { ...process.env, JJ_CONFIG: jjConfig },
-    stdio: 'ignore',
-  });
-  await fs.writeFile(path.join(repo, 'a.txt'), 'a\n');
 
   const profileDir = path.join(tmpRoot, `e2e-profile-w${workerIndex}`);
   await fs.rm(profileDir, { recursive: true, force: true });
@@ -68,7 +64,7 @@ export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWor
         'extensions.autoCheckUpdates': false,
         'update.mode': 'none',
         'git.enabled': false,
-        'jvl.detectSubRepositories': false,
+        'jvl.detectSubRepositories': true,
       },
       null,
       2,
@@ -91,7 +87,7 @@ export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWor
   const app = await electron.launch({
     executablePath,
     args: [
-      repo,
+      workspace,
       `--user-data-dir=${userData}`,
       `--extensions-dir=${extensionsDir}`,
       `--extensionDevelopmentPath=${projectRoot}`,
@@ -105,14 +101,16 @@ export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWor
     ],
     env,
   });
-  const page = await app.firstWindow({ timeout: 20_000 });
-  await page.locator('.monaco-workbench').waitFor({ state: 'visible', timeout: 20_000 });
+  const page = await app.firstWindow({ timeout: OPERATION_TIMEOUT_MS });
+  await page.locator('.monaco-workbench').waitFor({ state: 'visible', timeout: OPERATION_TIMEOUT_MS });
   e2eLog.info(`[e2e] VS Code ready workspace=${workspace}`);
 
   return {
     app,
     page,
-    repo,
+    workspace,
+    repo: '',
+    repoName: '',
     jjConfig,
     cleanup: async () => {
       await app.close().catch((err: unknown) => {
@@ -132,16 +130,16 @@ export async function launchVSCodeWorker(workerIndex: number): Promise<VSCodeWor
   };
 }
 
-export function resetRepoState(repo: string, jjConfig: string): void {
-  try {
-    execFileSync('jj', ['describe', '-m', ''], {
-      cwd: repo,
-      env: { ...process.env, JJ_CONFIG: jjConfig },
-      stdio: 'ignore',
-    });
-  } catch (err: unknown) {
-    e2eLog.debug(`[e2e] reset repo failed: ${String(err)}`);
-  }
+export async function createTestRepo(workspace: string, repoName: string, jjConfig: string): Promise<string> {
+  const repo = path.join(workspace, repoName);
+  await fs.mkdir(repo, { recursive: true });
+  execFileSync('jj', ['git', 'init', '--colocate'], {
+    cwd: repo,
+    env: { ...process.env, JJ_CONFIG: jjConfig },
+    stdio: 'ignore',
+  });
+  await fs.writeFile(path.join(repo, 'a.txt'), 'a\n');
+  return repo;
 }
 
 export async function clearWebviewStorage(page: Page): Promise<void> {
@@ -169,10 +167,10 @@ export async function openJvlView(page: Page): Promise<void> {
     return;
   }
   await page.locator('[aria-label="JVL"]').first().click();
-  await reposHeader.waitFor({ state: 'visible', timeout: 20_000 });
+  await reposHeader.waitFor({ state: 'visible', timeout: OPERATION_TIMEOUT_MS });
 }
 
-export async function findWebviewFrame(page: Page, testId: string, timeout = 20_000): Promise<Frame> {
+export async function findWebviewFrame(page: Page, testId: string, timeout = OPERATION_TIMEOUT_MS): Promise<Frame> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     for (const frame of page.frames()) {
@@ -191,9 +189,13 @@ export async function findWebviewFrame(page: Page, testId: string, timeout = 20_
 
 export async function ensurePaneOpen(page: Page, title: string): Promise<void> {
   const header = page.locator('.pane-header', { hasText: title }).first();
-  await header.waitFor({ state: 'visible', timeout: 20_000 });
+  await header.waitFor({ state: 'visible', timeout: OPERATION_TIMEOUT_MS });
   const expanded = await header.getAttribute('aria-expanded');
   if (expanded === 'false') {
     await header.click();
   }
+}
+
+export function editorContent(page: Page) {
+  return page.locator('.monaco-editor').first();
 }

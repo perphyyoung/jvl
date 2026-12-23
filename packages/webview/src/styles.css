@@ -418,6 +418,12 @@
   color: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
 }
 
+.context-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2499;
+}
+
 .context-menu {
   position: fixed;
   z-index: 2500;

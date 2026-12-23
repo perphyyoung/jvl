@@ -9,7 +9,7 @@ test('shows undo and redo instead of refresh on JJ Log title', async ({ vscodeWo
   await ensurePaneOpen(page, 'JJ Log');
 
   const header = page.locator('.pane-header').filter({ hasText: 'JJ Log' }).first();
-  await expect(header.locator('[aria-label="Undo"]')).toBeVisible({ timeout: 15_000 });
-  await expect(header.locator('[aria-label="Redo"]')).toBeVisible({ timeout: 15_000 });
+  await expect(header.locator('[aria-label="Undo"]')).toBeVisible();
+  await expect(header.locator('[aria-label="Redo"]')).toBeVisible();
   await expect(header.locator('[aria-label="Refresh JJ Log"]')).toHaveCount(0);
 });

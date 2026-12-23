@@ -5,7 +5,7 @@ const WORKERS = 1;
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60000,
+  timeout: 10000,
   workers: WORKERS,
   expect: {
     timeout: 10000,
@@ -13,6 +13,7 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
+    actionTimeout: 10000,
     trace: 'retain-on-failure',
   },
 });

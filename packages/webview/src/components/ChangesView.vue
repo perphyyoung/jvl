@@ -77,6 +77,7 @@ onMounted(() => resizeInput());
 watch(
   () => props.state,
   (state) => {
+    menu.value = undefined;
     if (state.draft !== draft.value) {
       draft.value = state.draft;
       void nextTick(resizeInput);

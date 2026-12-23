@@ -19,7 +19,7 @@ test('clears commit input after commit', async ({ vscodeWorker }) => {
     .locator('[aria-label="Commit"]')
     .first();
   await commitButton.click();
-  await expect(input).toHaveValue('', { timeout: 15_000 });
+  await expect(input).toHaveValue('');
 
   const log = execFileSync('jj', ['log', '--no-graph', '-r', 'mutable()', '-T', 'description ++ "\\n"'], {
     cwd: vscodeWorker.repo,

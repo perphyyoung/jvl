@@ -16,7 +16,7 @@ test('opens commit details and saves description', async ({ vscodeWorker }) => {
 
   const detailsFrame = await findWebviewFrame(page, 'jvl-commit-details-root');
   const message = detailsFrame.locator('[data-testid="jvl-commit-details-message"]');
-  await expect(message).toBeVisible({ timeout: 15_000 });
+  await expect(message).toBeVisible();
   await expect(detailsFrame.locator('[data-testid="jvl-commit-details-file"]')).toContainText('a.txt');
 
   e2eLog.info('[e2e] edit description and save');
@@ -24,7 +24,7 @@ test('opens commit details and saves description', async ({ vscodeWorker }) => {
   const saveButton = detailsFrame.locator('[data-testid="jvl-commit-details-save"]');
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
-  await expect(saveButton).toHaveText('Saved', { timeout: 15_000 });
+  await expect(saveButton).toHaveText('Saved');
   await expect(message).toHaveValue('updated by e2e');
 
   const description = execFileSync('jj', ['log', '--no-graph', '-r', '@', '-T', 'description'], {
@@ -43,5 +43,5 @@ test('opens commit details and saves description', async ({ vscodeWorker }) => {
 
   e2eLog.info('[e2e] open changed file diff');
   await detailsFrame.locator('[data-testid="jvl-commit-details-file"]').first().click();
-  await page.locator('.tab', { hasText: 'a.txt' }).first().waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('.tab', { hasText: 'a.txt' }).first().waitFor({ state: 'visible' });
 });

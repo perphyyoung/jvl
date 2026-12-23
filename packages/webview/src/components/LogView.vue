@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { computeGraphRows, type GraphRowLayout } from '@shared/graph';
 import type { JjLogEntry, JvlWebviewState } from '@shared/types';
 import { post } from '../bridge';
@@ -16,6 +16,13 @@ const menu = ref<{ x: number; y: number; entry: JjLogEntry } | undefined>(undefi
 
 const entries = computed<JjLogEntry[]>(() => props.state.log?.entries ?? []);
 const rows = computed<GraphRowLayout[]>(() => computeGraphRows(entries.value));
+
+watch(
+  () => props.state.seq,
+  () => {
+    menu.value = undefined;
+  },
+);
 
 type LogAction = 'newChild' | 'edit' | 'setBookmark' | 'advanceBookmark' | 'advanceBookmarkAndUpload' | 'upload';
 

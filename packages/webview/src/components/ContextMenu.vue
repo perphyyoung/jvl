@@ -38,37 +38,8 @@ function updatePosition(): void {
   posY.value = Math.max(MENU_MARGIN, Math.min(props.y, maxY));
 }
 
-function onPointerDown(event: PointerEvent): void {
-  if (menuEl.value && !menuEl.value.contains(event.target as Node)) {
-    emit('close');
-  }
-}
-
-function onContextMenu(event: MouseEvent): void {
-  if (menuEl.value && !menuEl.value.contains(event.target as Node)) {
-    emit('close');
-  }
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    emit('close');
-    return;
-  }
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    const buttons = Array.from(menuEl.value?.querySelectorAll<HTMLButtonElement>('button.context-menu-item') ?? []);
-    if (buttons.length === 0) {
-      return;
-    }
-    const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === 'ArrowDown') {
-      buttons[activeIndex < buttons.length - 1 ? activeIndex + 1 : 0].focus();
-    } else {
-      buttons[activeIndex > 0 ? activeIndex - 1 : buttons.length - 1].focus();
-    }
-  }
+function onBlur(): void {
+  emit('close');
 }
 
 watch(
@@ -80,21 +51,24 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener('pointerdown', onPointerDown, { capture: true });
-  window.addEventListener('contextmenu', onContextMenu, { capture: true });
-  window.addEventListener('keydown', onKeydown);
   updatePosition();
   menuEl.value?.focus();
+  window.addEventListener('blur', onBlur);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('pointerdown', onPointerDown, { capture: true });
-  window.removeEventListener('contextmenu', onContextMenu, { capture: true });
-  window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('blur', onBlur);
 });
 </script>
 
 <template>
+  <div
+    class="context-menu-backdrop"
+    aria-hidden="true"
+    @pointerdown.stop
+    @click.stop.prevent="emit('close')"
+    @contextmenu.prevent="emit('close')"
+  ></div>
   <div
     ref="menuEl"
     class="context-menu"
@@ -104,6 +78,7 @@ onUnmounted(() => {
     :style="{ left: `${posX}px`, top: `${posY}px` }"
     @click.stop
     @contextmenu.prevent
+    @keydown.esc.stop.prevent="emit('close')"
   >
     <template v-for="item in props.items" :key="item.action">
       <div v-if="item.separatorBefore" class="menu-separator" role="separator"></div>
