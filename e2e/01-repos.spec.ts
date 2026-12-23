@@ -23,4 +23,6 @@ test('renders repositories, changes and jj log views', async ({ vscodeWorker }) 
   const logFrame = await findWebviewFrame(page, 'jvl-log-root');
   e2eLog.info('[e2e] assert log row');
   await expect(logFrame.locator('.log-row').first()).toBeVisible({ timeout: 15_000 });
+  await expect(logFrame.locator('.log-row').last()).toHaveClass(/immutable/);
+  await expect(logFrame.locator('.log-row').first()).not.toHaveClass(/immutable/);
 });

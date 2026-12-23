@@ -72,6 +72,7 @@ function entryTitle(entry: JjLogEntry): string {
           v-for="row in rows"
           :key="row.entry.change_id"
           class="log-row"
+          :class="{ immutable: row.entry.is_immutable === true }"
           role="listitem"
           @click="openDetails(row.entry)"
         >
