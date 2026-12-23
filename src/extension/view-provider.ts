@@ -514,6 +514,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       repo.client.commit(description),
     );
     this._drafts.delete(repo.root);
+    this._postState();
     await this._manager.refreshFocused(true);
   }
 
@@ -524,6 +525,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
     await repo.client.newChange();
     this._drafts.delete(repo.root);
+    this._postState();
     await this._manager.refreshFocused(true);
   }
 

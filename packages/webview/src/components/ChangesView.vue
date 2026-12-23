@@ -75,10 +75,10 @@ function resizeInput(): void {
 onMounted(() => resizeInput());
 
 watch(
-  () => props.state.draft,
-  (value) => {
-    if (value !== draft.value) {
-      draft.value = value;
+  () => props.state,
+  (state) => {
+    if (state.draft !== draft.value) {
+      draft.value = state.draft;
       void nextTick(resizeInput);
     }
   },
