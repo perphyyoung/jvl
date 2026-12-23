@@ -210,7 +210,7 @@ function buildRows(group: DisplayGroup): DisplayRow[] {
     });
   }
   const collapsed = (path: string) => isFolderCollapsed(group, path);
-  return flattenFileTree(buildFileTree(changes), 0, collapsed).map(({ node, depth }) => {
+  return flattenFileTree(buildFileTree(changes), 1, collapsed).map(({ node, depth }) => {
     if (node.type === 'folder') {
       return withActions(group, {
         type: 'folder',
