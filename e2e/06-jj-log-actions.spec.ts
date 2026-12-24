@@ -4,9 +4,11 @@ import { ensurePaneOpen, findWebviewFrame, openJvlView } from './e2e-helpers';
 import { e2eLog } from './e2e-logger';
 
 function createCommit(repo: string, jjConfig: string, message: string): void {
-  const env = { ...process.env, JJ_CONFIG: jjConfig };
-  execFileSync('jj', ['describe', '-m', message], { cwd: repo, env, stdio: 'ignore' });
-  execFileSync('jj', ['new'], { cwd: repo, env, stdio: 'ignore' });
+  execFileSync('jj', ['commit', '-m', message], {
+    cwd: repo,
+    env: { ...process.env, JJ_CONFIG: jjConfig },
+    stdio: 'ignore',
+  });
 }
 
 async function openLog(page: Parameters<typeof openJvlView>[0]) {
