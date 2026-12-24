@@ -14,10 +14,18 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
   error: 3,
 };
 
+export interface LogOutputSink {
+  debug(message: string): void;
+  info(message: string): void;
+  warn(message: string): void;
+  error(message: string): void;
+}
+
 export interface LoggerOptions {
   filePath?: string;
   fileLevel?: LogLevel;
   consoleLevel?: LogLevel | null;
+  output?: LogOutputSink;
 }
 
 function formatTimestamp(date: Date): string {
@@ -36,11 +44,13 @@ export class JvlLogger {
   private readonly _filePath: string | undefined;
   private readonly _fileLevel: LogLevel;
   private readonly _consoleLevel: LogLevel | null;
+  private readonly _output: LogOutputSink | undefined;
 
   constructor(options: LoggerOptions = {}) {
     this._filePath = options.filePath;
     this._fileLevel = options.fileLevel ?? 'info';
     this._consoleLevel = options.consoleLevel ?? null;
+    this._output = options.output;
   }
 
   get filePath(): string | undefined {
@@ -64,6 +74,22 @@ export class JvlLogger {
   }
 
   log(level: LogLevel, message: string): void {
+    if (this._output) {
+      switch (level) {
+        case 'debug':
+          this._output.debug(message);
+          break;
+        case 'info':
+          this._output.info(message);
+          break;
+        case 'warn':
+          this._output.warn(message);
+          break;
+        case 'error':
+          this._output.error(message);
+          break;
+      }
+    }
     if (this._filePath && LEVEL_ORDER[level] >= LEVEL_ORDER[this._fileLevel]) {
       this.writeFile(level, message);
     }

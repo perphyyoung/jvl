@@ -40,9 +40,9 @@
 
 ## 日志
 
-- 统一文件：项目根 `jvl.log`。dev 与 e2e 共用；release 写 `context.globalStorageUri.fsPath/jvl.log`。
-- 轮转：单文件上限 1 MiB。满后改名 `jvl.old.log`，只留当前 + old 两份。
-- 级别：`debug` / `info` / `warn` / `error`。文件 dev/release 记 `info` 以上，e2e 记 `debug`；console dev/release 只留 `warn` 以上，e2e 静音。
+- release：写 VS Code 官方 Output 通道 `JVL`（`createOutputChannel('JVL', { log: true })`），不写文件、不轮转。
+- dev 与 e2e：统一文件项目根 `jvl.log`；轮转：单文件上限 1 MiB，满后改名 `jvl.old.log`，只留当前 + old 两份。
+- 级别：`debug` / `info` / `warn` / `error`。release 输出通道由 `LogOutputChannel` 级别控制；dev 文件记 `info` 以上，e2e 记 `debug`；console dev/release 只留 `warn` 以上，e2e 静音。
 - extension host：`src/extension/logger.ts` 的 `getLogger()`。行首前缀：`[start]`、`[quit]`、`[scan]`、`[refresh]`、`[jj]`、`[config]`、`[webview]`、`[watch]`。
 - webview：`bridge.ts` 的 `log(level, message)` 发给 host，host 加 `[renderer]` 写同一文件。
 - e2e：`e2e/e2e-logger.ts` 写同一 `jvl.log`。fixtures 自动写 `▶` / `✓` / `✗`。`@vscode/test-electron` 用 `SilentReporter`，terminal 只留 Playwright 测试输出。

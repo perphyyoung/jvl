@@ -37,6 +37,49 @@ describe('JvlLogger', () => {
     expect(fs.readFileSync(filePath, 'utf8')).toContain('[debug] trace');
   });
 
+  it('forwards all levels to output channel without writing a file', () => {
+    const entries: string[] = [];
+    const logger = new JvlLogger({
+      consoleLevel: null,
+      output: {
+        debug: (message) => entries.push(`debug:${message}`),
+        info: (message) => entries.push(`info:${message}`),
+        warn: (message) => entries.push(`warn:${message}`),
+        error: (message) => entries.push(`error:${message}`),
+      },
+    });
+    logger.debug('d');
+    logger.info('i');
+    logger.warn('w');
+    logger.error('e');
+
+    expect(entries).toEqual(['debug:d', 'info:i', 'warn:w', 'error:e']);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('writes file and output channel according to their own rules', () => {
+    const entries: string[] = [];
+    const filePath = path.join(dir, 'jvl.log');
+    const logger = new JvlLogger({
+      filePath,
+      fileLevel: 'info',
+      consoleLevel: null,
+      output: {
+        debug: (message) => entries.push(`debug:${message}`),
+        info: (message) => entries.push(`info:${message}`),
+        warn: (message) => entries.push(`warn:${message}`),
+        error: (message) => entries.push(`error:${message}`),
+      },
+    });
+    logger.debug('hidden-file');
+    logger.info('both');
+
+    expect(entries).toEqual(['debug:hidden-file', 'info:both']);
+    const content = fs.readFileSync(filePath, 'utf8');
+    expect(content).toContain('[info] both');
+    expect(content).not.toContain('hidden-file');
+  });
+
   it('rotates at 1 MiB and keeps only current + old', () => {
     const filePath = path.join(dir, 'jvl.log');
     const oldPath = path.join(dir, 'jvl.old.log');

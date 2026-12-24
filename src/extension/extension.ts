@@ -2,17 +2,15 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 import { CommitDetailsEditorProvider, COMMIT_DETAILS_VIEW_TYPE, openCommitDetails } from './commit-details';
 import { JjClient } from './jj';
-import { getLogger, initLogger, LOG_FILE_NAME } from './logger';
+import { getLogger, initLogger, LOG_FILE_NAME, type JvlLogger } from './logger';
 import { RepositoryManager } from './repository-manager';
 import { completeSquashMessage, findActiveSquashMessagePath, isSquashMessageFile } from './squash-message';
 import { JvlWebviewProvider } from './view-provider';
 
 const CHANGES_VIEW_MODE_STORAGE_KEY = 'jvl.changesViewMode';
 
-function resolveLogPath(context: vscode.ExtensionContext, isE2E: boolean): string {
-  const isDev = context.extensionMode === vscode.ExtensionMode.Development;
-  const base = isE2E || isDev ? context.extensionUri.fsPath : context.globalStorageUri.fsPath;
-  return path.join(base, LOG_FILE_NAME);
+function resolveLogPath(context: vscode.ExtensionContext): string {
+  return path.join(context.extensionUri.fsPath, LOG_FILE_NAME);
 }
 
 class JvlViewContentProvider implements vscode.TextDocumentContentProvider {
@@ -46,13 +44,25 @@ export interface JvlApi {
 
 export async function activate(context: vscode.ExtensionContext): Promise<JvlApi> {
   const isE2E = process.env.JVL_E2E === '1';
-  const logPath = resolveLogPath(context, isE2E);
-  const logger = initLogger({
-    filePath: logPath,
-    fileLevel: isE2E ? 'debug' : 'info',
-    consoleLevel: isE2E ? null : 'warn',
-  });
-  logger.info(`[start] jvl activate node=${process.version} log=${logPath} e2e=${isE2E}`);
+  const isDev = context.extensionMode === vscode.ExtensionMode.Development;
+  let logger: JvlLogger;
+  if (isE2E || isDev) {
+    const logPath = resolveLogPath(context);
+    logger = initLogger({
+      filePath: logPath,
+      fileLevel: isE2E ? 'debug' : 'info',
+      consoleLevel: isE2E ? null : 'warn',
+    });
+    logger.info(`[start] jvl activate node=${process.version} log=${logPath} e2e=${isE2E}`);
+  } else {
+    const outputChannel = vscode.window.createOutputChannel('JVL', { log: true });
+    context.subscriptions.push(outputChannel);
+    logger = initLogger({
+      output: outputChannel,
+      consoleLevel: 'warn',
+    });
+    logger.info(`[start] jvl activate node=${process.version} output=JVL e2e=${isE2E}`);
+  }
   const manager = new RepositoryManager(context, logger);
   context.subscriptions.push(manager);
 
