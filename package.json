@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"

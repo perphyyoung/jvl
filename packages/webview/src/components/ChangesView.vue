@@ -26,6 +26,8 @@ interface DisplayGroup extends ChangesGroup {
   id: string;
   defaultExpanded: boolean;
   kind: ChangeGroupKind;
+  revisionLabel: string;
+  title: string;
   canAbsorb: boolean;
   canSquashIntoAncestor: boolean;
   actions: ChangeActionDef[];
@@ -85,8 +87,8 @@ watch(
   },
 );
 
-function shortId(id: string | undefined): string {
-  return id ? id.slice(0, 8) : '@';
+function firstLine(text: string): string {
+  return text.split('\n', 1)[0].trim();
 }
 
 const groups = computed<DisplayGroup[]>(() => {
@@ -102,6 +104,8 @@ const groups = computed<DisplayGroup[]>(() => {
       changeId: '@',
       commitId: '',
       label: 'Merge Conflicts',
+      revisionLabel: '@',
+      title: 'Merge Conflicts',
       description: '',
       isWorkingCopy: true,
       isMutable: true,
@@ -117,7 +121,9 @@ const groups = computed<DisplayGroup[]>(() => {
     kind: 'working-copy',
     changeId: snapshot.currentEntry?.change_id ?? '@',
     commitId: snapshot.currentEntry?.commit_id ?? '',
-    label: `Working Copy (${shortId(snapshot.currentEntry?.change_id)})`,
+    label: 'Working Copy',
+    revisionLabel: '@',
+    title: 'Working Copy',
     description: snapshot.description,
     isWorkingCopy: true,
     isMutable: true,
@@ -134,6 +140,8 @@ const groups = computed<DisplayGroup[]>(() => {
       changeId: ancestor.changeId,
       commitId: ancestor.commitId,
       label: ancestor.label,
+      revisionLabel: `@-${index + 1}`,
+      title: firstLine(ancestor.description) || '(no description)',
       description: ancestor.description,
       isWorkingCopy: false,
       isMutable: ancestor.isMutable,
@@ -458,7 +466,12 @@ function statusBadge(change: JjFileChange | undefined): StatusBadge {
               :class="group.open ? 'codicon-chevron-down' : 'codicon-chevron-right'"
               aria-hidden="true"
             ></i>
-            <span class="group-label" :title="group.label">{{ group.label }}</span>
+            <span class="group-label" :title="group.description || group.title">
+              <span class="group-revision" :class="{ 'group-revision-current': group.kind === 'working-copy' }">{{
+                group.revisionLabel
+              }}</span>
+              <span class="group-title">{{ group.title }}</span>
+            </span>
             <div class="group-actions-row">
               <div
                 v-if="group.hoverActions.length > 0"

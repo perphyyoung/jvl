@@ -149,10 +149,6 @@ function parentPath(row: GraphRowLayout, parentLane: number): string {
   return `M ${x1} ${ROW_HEIGHT / 2} C ${x1} ${ROW_HEIGHT * 0.75}, ${x2} ${ROW_HEIGHT * 0.75}, ${x2} ${ROW_HEIGHT}`;
 }
 
-function shortId(entry: JjLogEntry): string {
-  return entry.change_id_shortest ?? entry.change_id.slice(0, 8);
-}
-
 function firstLine(text: string): string {
   return text.split('\n', 1)[0].trim();
 }
@@ -175,7 +171,10 @@ function entryTitle(entry: JjLogEntry): string {
           v-for="row in rows"
           :key="row.entry.change_id"
           class="log-row"
-          :class="{ immutable: row.entry.is_immutable === true }"
+          :class="{
+            immutable: row.entry.is_immutable === true,
+            'is-working-copy': row.entry.is_current_working_copy === true,
+          }"
           role="listitem"
           @click="openDetails(row.entry)"
           @contextmenu.prevent="openMenu($event, row.entry)"
@@ -211,7 +210,6 @@ function entryTitle(entry: JjLogEntry): string {
             />
           </svg>
           <div class="log-content">
-            <span class="change-id">{{ shortId(row.entry) }}</span>
             <span class="log-desc" :title="row.entry.description">
               {{ entryTitle(row.entry) }}
             </span>

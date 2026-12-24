@@ -13,6 +13,14 @@
   color: var(--vscode-foreground);
 }
 
+.changes-root,
+.log-root {
+  --jvl-meta-font-size: 10px;
+  --jvl-meta-line-height: 14px;
+  --jvl-meta-height: 16px;
+  --jvl-row-gap: 6px;
+}
+
 .empty-state {
   padding: 16px;
   color: var(--vscode-descriptionForeground);
@@ -164,10 +172,51 @@
 }
 
 .group-label {
+  display: flex;
+  align-items: center;
+  gap: var(--jvl-row-gap);
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.group-revision {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: var(--jvl-meta-height);
+  padding: 0 4px;
+  border-radius: 4px;
+  box-sizing: border-box;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--jvl-meta-font-size);
+  font-weight: 500;
+  line-height: var(--jvl-meta-line-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.group-revision {
+  color: var(--vscode-descriptionForeground);
+  background: color-mix(in oklab, currentColor 12%, transparent);
+  border: 1px solid color-mix(in oklab, currentColor 18%, transparent);
+}
+
+.group-revision-current {
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border-color: transparent;
+}
+
+.group-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--vscode-foreground);
   font-weight: 600;
 }
 
@@ -310,7 +359,7 @@
 
 .change-row .change-name.deleted {
   text-decoration: line-through;
-  opacity: 0.75;
+  color: var(--vscode-descriptionForeground);
 }
 
 .dir-name {
@@ -318,7 +367,6 @@
   color: var(--vscode-descriptionForeground, #8a8a8a);
   font-size: 11px;
   line-height: 22px;
-  opacity: 0.85;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -504,7 +552,7 @@
 .log-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--jvl-row-gap);
   min-height: 24px;
   padding-right: 6px;
   cursor: pointer;
@@ -514,8 +562,16 @@
   background: var(--vscode-list-hoverBackground);
 }
 
-.log-row.immutable .log-content {
-  opacity: 0.55;
+.log-row.immutable .log-desc {
+  color: var(--vscode-descriptionForeground);
+}
+
+.log-row.immutable .graph-cell {
+  opacity: 0.65;
+}
+
+.log-row.is-working-copy .log-desc {
+  font-weight: 600;
 }
 
 .graph-cell {
@@ -525,7 +581,7 @@
 .log-content {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--jvl-row-gap);
   min-width: 0;
   flex: 1;
   position: relative;
@@ -534,18 +590,17 @@
 .log-hover-actions {
   display: none;
   position: absolute;
-  left: 0;
+  right: 0;
   top: 0;
   bottom: 0;
   align-items: center;
   gap: 2px;
-  padding-right: 20px;
+  padding-left: 24px;
+  padding-right: 2px;
   background:
-    linear-gradient(var(--vscode-list-hoverBackground), var(--vscode-list-hoverBackground)),
-    var(--vscode-sideBar-background);
-  mask-image: linear-gradient(to right, black 60%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, black 60%, transparent 100%);
-  z-index: 1;
+    linear-gradient(to right, transparent, var(--vscode-list-hoverBackground) 24px),
+    linear-gradient(to right, transparent, var(--vscode-sideBar-background) 24px);
+  z-index: 2;
 }
 
 .log-row:hover .log-hover-actions,
@@ -553,20 +608,18 @@
   display: flex;
 }
 
-.change-id {
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground);
-  flex-shrink: 0;
-}
-
 .log-desc {
   flex: 1;
   min-width: 0;
+  color: var(--vscode-foreground);
+  font-size: var(--vscode-font-size, 13px);
+  font-weight: 400;
+  line-height: 22px;
 }
 
 .chips {
   display: flex;
+  align-items: center;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -575,43 +628,44 @@
   padding: 0 5px;
   border-radius: 8px;
   font-size: 10px;
+  font-weight: 500;
   line-height: 15px;
   white-space: nowrap;
 }
 
 .chip-bookmark {
-  background: rgba(55, 148, 255, 0.25);
-  color: #79b8ff;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  background: color-mix(in oklab, currentColor 16%, transparent);
 }
 
 .chip-remote {
-  background: rgba(177, 128, 215, 0.25);
-  color: #d2a8ff;
+  color: var(--vscode-charts-purple, #b180d7);
+  background: color-mix(in oklab, currentColor 16%, transparent);
 }
 
 .chip-tag {
-  background: rgba(137, 209, 133, 0.25);
-  color: #85e89d;
+  color: var(--vscode-gitDecoration-addedResourceForeground, #89d185);
+  background: color-mix(in oklab, currentColor 16%, transparent);
 }
 
 .chip-working {
-  background: rgba(204, 167, 0, 0.3);
-  color: #f2cc60;
+  color: var(--vscode-badge-foreground, #ffffff);
+  background: var(--vscode-badge-background, #4d4d4d);
 }
 
 .chip-conflict {
-  background: rgba(241, 76, 76, 0.25);
-  color: #ff7b72;
+  color: var(--vscode-errorForeground, #f48771);
+  background: color-mix(in oklab, currentColor 16%, transparent);
 }
 
 .chip-immutable {
-  background: rgba(241, 76, 76, 0.25);
-  color: #ff7b72;
+  color: var(--vscode-descriptionForeground);
+  background: color-mix(in oklab, currentColor 14%, transparent);
 }
 
 .chip-empty {
-  background: rgba(137, 209, 133, 0.2);
-  color: #85e89d;
+  color: var(--vscode-gitDecoration-addedResourceForeground, #85e89d);
+  background: color-mix(in oklab, currentColor 14%, transparent);
 }
 
 .commit-details-root {
