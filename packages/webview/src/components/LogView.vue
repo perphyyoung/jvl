@@ -24,7 +24,14 @@ watch(
   },
 );
 
-type LogAction = 'newChild' | 'edit' | 'setBookmark' | 'advanceBookmark' | 'advanceBookmarkAndUpload' | 'upload';
+type LogAction =
+  | 'newChild'
+  | 'edit'
+  | 'setBookmark'
+  | 'advanceBookmark'
+  | 'advanceBookmarkAndUpload'
+  | 'upload'
+  | 'abandon';
 
 const LOG_ACTIONS: readonly LogAction[] = [
   'newChild',
@@ -33,6 +40,7 @@ const LOG_ACTIONS: readonly LogAction[] = [
   'advanceBookmark',
   'advanceBookmarkAndUpload',
   'upload',
+  'abandon',
 ];
 
 const menuItems = computed<ContextMenuItem[]>(() => {
@@ -54,6 +62,15 @@ const menuItems = computed<ContextMenuItem[]>(() => {
       { label: 'Upload', action: 'upload', icon: 'codicon-cloud-upload' },
     );
   }
+  if (canAbandon(current.entry)) {
+    items.push({
+      label: 'Abandon',
+      action: 'abandon',
+      icon: 'codicon-trash',
+      danger: true,
+      separatorBefore: true,
+    });
+  }
   return items;
 });
 
@@ -62,6 +79,10 @@ function canEdit(entry: JjLogEntry): boolean {
 }
 
 function canUpload(entry: JjLogEntry): boolean {
+  return entry.is_immutable !== true;
+}
+
+function canAbandon(entry: JjLogEntry): boolean {
   return entry.is_immutable !== true;
 }
 
