@@ -12,6 +12,7 @@ import { parseUploadCommand, resolveUploadRevision } from '../shared/upload';
 import { openCommitDetails } from './commit-details';
 import { writeIgnoreRules } from './jj';
 import { getLogger, type LogLevel } from './logger';
+import type { OperationFeedback } from './operation-feedback';
 import type { RepositoryManager, RepoState } from './repository-manager';
 import { beginSquashMessageEdit } from './squash-message';
 import { getWebviewHtml } from './webview-html';
@@ -82,6 +83,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     private readonly _manager: RepositoryManager,
     private readonly _extensionUri: vscode.Uri,
     private readonly _mode: JvlViewMode,
+    private readonly _feedback: OperationFeedback,
   ) {}
 
   async resolveWebviewView(webviewView: vscode.WebviewView): Promise<void> {
@@ -112,7 +114,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       webviewView.webview.onDidReceiveMessage((message: unknown) => {
         void this._handleMessage(message).catch((err: unknown) => {
           getLogger().error(`[webview] message failed for ${this._mode}: ${String(err)}`);
-          void vscode.window.showErrorMessage(`JVL: ${String(err)}`);
+          void this._feedback.reportError(err);
         });
       }),
       webviewView.onDidChangeVisibility(() => {
@@ -162,10 +164,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
         return;
       }
       case 'refreshAll':
-        await this._manager.scan();
+        await this._feedback.run({ title: 'Refreshing repositories...' }, () => this._manager.scan());
         return;
       case 'refreshChanges':
-        await this._manager.refreshFocused(true);
+        await this._feedback.run({ title: 'Refreshing changes...' }, () => this._manager.refreshFocused(true));
         return;
       case 'draft': {
         const root = this._manager.focusedRoot;
@@ -243,7 +245,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       case 'untrackRepository': {
         const root = typeof message.payload?.root === 'string' ? message.payload.root : undefined;
         if (root) {
-          await this._manager.untrackRepository(root);
+          await this._feedback.run({ title: 'Untracking repository...' }, () => this._manager.untrackRepository(root));
         }
         return;
       }
@@ -282,8 +284,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo || paths.length === 0) {
       return;
     }
-    await repo.client.restore(paths, revision === '@' ? {} : { changesIn: revision });
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Restoring files...' }, async () => {
+      await repo.client.restore(paths, revision === '@' ? {} : { changesIn: revision });
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _squashFiles(payload: SquashFilesPayload): Promise<void> {
@@ -327,8 +331,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
         into = picked.value;
       }
     }
-    await repo.client.squashRevision({ revision, paths, into, useDestinationMessage: true });
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Squashing files...' }, async () => {
+      await repo.client.squashRevision({ revision, paths, into, useDestinationMessage: true });
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _squashRevision(payload: SquashRevisionPayload): Promise<void> {
@@ -394,8 +400,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       });
       return;
     }
-    await repo.client.squashRevision({ revision, into: targetRevision });
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Squashing revision...' }, async () => {
+      await repo.client.squashRevision({ revision, into: targetRevision });
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _absorb(payload: RevisionPayload): Promise<void> {
@@ -403,8 +411,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await repo.client.absorb();
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Absorbing changes...' }, async () => {
+      await repo.client.absorb();
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _abandon(payload: RevisionPayload): Promise<void> {
@@ -413,9 +423,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await repo.client.abandon(revision);
-    await this._manager.refreshFocused(true);
-    void vscode.window.showInformationMessage('Abandoned 1 change.');
+    await this._feedback.run({ title: 'Abandoning change...', notifySuccess: 'Abandoned 1 change.' }, async () => {
+      await repo.client.abandon(revision);
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _edit(payload: RevisionPayload): Promise<void> {
@@ -424,8 +435,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await repo.client.edit(revision);
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Editing commit...' }, async () => {
+      await repo.client.edit(revision);
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _newChild(payload: RevisionPayload): Promise<void> {
@@ -434,8 +447,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await repo.client.newChild(revision);
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Creating new commit...' }, async () => {
+      await repo.client.newChild(revision);
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _setBookmark(payload: RevisionPayload): Promise<void> {
@@ -465,28 +480,33 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
         return;
       }
     }
-    await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: `Setting bookmark ${name}...` },
-      () => repo.client.moveBookmark(name, revision),
-    );
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: `Setting bookmark ${name}...` }, async () => {
+      await repo.client.moveBookmark(name, revision);
+      await this._manager.refreshFocused(true);
+    });
   }
 
-  private async _advanceBookmark(payload: RevisionPayload): Promise<void> {
+  private async _advanceBookmark(payload: RevisionPayload): Promise<boolean> {
     const repo = this._resolveRepo(payload.root);
     const revision = payload.revision ?? '@';
     if (!repo) {
-      return;
+      return false;
     }
-    await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: `Advancing bookmarks to ${revision.substring(0, 8)}...` },
-      () => repo.client.advanceBookmark(revision),
+    const ok = await this._feedback.run(
+      { title: `Advancing bookmarks to ${revision.substring(0, 8)}...` },
+      async () => {
+        await repo.client.advanceBookmark(revision);
+        await this._manager.refreshFocused(true);
+        return true;
+      },
     );
-    await this._manager.refreshFocused(true);
+    return ok === true;
   }
 
   private async _advanceBookmarkAndUpload(payload: RevisionPayload): Promise<void> {
-    await this._advanceBookmark(payload);
+    if (!(await this._advanceBookmark(payload))) {
+      return;
+    }
     await this._upload(payload);
   }
 
@@ -504,24 +524,29 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     const customCommand = (configCommand ?? '').trim();
     const { subcommand, args } = parseUploadCommand(customCommand);
     const displayRev = target.length > 12 ? target.substring(0, 8) : target;
-    try {
-      await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Window, title: `Uploading revision ${displayRev}...` },
-        () => repo.client.upload(subcommand, args, target),
-      );
-      await this._manager.refreshFocused(true);
-      void vscode.window.showInformationMessage('Upload successful');
-    } catch (err: unknown) {
-      getLogger().warn(`[jj] upload failed in ${repo.root}: ${String(err)}`);
-      const configure = 'Configure Upload...';
-      const selection = await vscode.window.showErrorMessage(
-        `Upload failed: ${String(err)}`,
-        ...(customCommand ? [] : [configure]),
-      );
-      if (selection === configure) {
-        await vscode.commands.executeCommand('workbench.action.openSettings', 'jvl.uploadCommand');
-      }
-    }
+    await this._feedback.run(
+      {
+        title: `Uploading revision ${displayRev}...`,
+        progress: 'notification',
+        notifySuccess: 'Upload successful',
+        logFailure: false,
+        onError: async (err: unknown) => {
+          getLogger().warn(`[jj] upload failed in ${repo.root}: ${String(err)}`);
+          const configure = 'Configure Upload...';
+          const selection = await vscode.window.showErrorMessage(
+            `Upload failed: ${String(err)}`,
+            ...(customCommand ? [] : [configure]),
+          );
+          if (selection === configure) {
+            await vscode.commands.executeCommand('workbench.action.openSettings', 'jvl.uploadCommand');
+          }
+        },
+      },
+      async () => {
+        await repo.client.upload(subcommand, args, target);
+        await this._manager.refreshFocused(true);
+      },
+    );
   }
 
   private _statePayload(): JvlWebviewState {
@@ -619,12 +644,12 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       return;
     }
     const description = this._drafts.get(repo.root) ?? snapshot.description ?? '';
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.SourceControl, title: 'Committing...' }, () =>
-      repo.client.commit(description),
-    );
-    this._drafts.delete(repo.root);
-    this._postState();
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Committing...', progress: 'source-control' }, async () => {
+      await repo.client.commit(description);
+      this._drafts.delete(repo.root);
+      this._postState();
+      await this._manager.refreshFocused(true);
+    });
   }
 
   async newChange(): Promise<void> {
@@ -632,10 +657,12 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await repo.client.newChange();
-    this._drafts.delete(repo.root);
-    this._postState();
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Creating new change...' }, async () => {
+      await repo.client.newChange();
+      this._drafts.delete(repo.root);
+      this._postState();
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private _contentUri(root: string, revision: string, filePath: string): vscode.Uri {
@@ -686,8 +713,10 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
     const targetRevision = isWorkingCopy ? '@' : revision;
     const placement = payload.placement === 'below' ? 'below' : 'above';
-    await repo.client.squashFile(targetRevision, filePath, placement);
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Splitting file...' }, async () => {
+      await repo.client.squashFile(targetRevision, filePath, placement);
+      await this._manager.refreshFocused(true);
+    });
   }
 
   private async _untrack(payload: UntrackPayload): Promise<void> {
@@ -700,9 +729,11 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     if (!repo) {
       return;
     }
-    await writeIgnoreRules(root, paths, payload.folder);
-    await repo.client.fileUntrack(paths);
-    await this._manager.refreshFocused(true);
+    await this._feedback.run({ title: 'Untracking files...' }, async () => {
+      await writeIgnoreRules(root, paths, payload.folder);
+      await repo.client.fileUntrack(paths);
+      await this._manager.refreshFocused(true);
+    });
   }
 
   dispose(): void {

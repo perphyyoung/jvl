@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { CommitDetailsEditorProvider, COMMIT_DETAILS_VIEW_TYPE, openCommitDetails } from './commit-details';
 import { JjClient } from './jj';
 import { getLogger, initLogger, LOG_FILE_NAME, type JvlLogger } from './logger';
+import { OperationFeedback } from './operation-feedback';
 import { RepositoryManager } from './repository-manager';
 import { completeSquashMessage, findActiveSquashMessagePath, isSquashMessageFile } from './squash-message';
 import { JvlWebviewProvider } from './view-provider';
@@ -46,6 +47,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
   const isE2E = process.env.JVL_E2E === '1';
   const isDev = context.extensionMode === vscode.ExtensionMode.Development;
   let logger: JvlLogger;
+  let openLog: () => void | Promise<void>;
   if (isE2E || isDev) {
     const logPath = resolveLogPath(context);
     logger = initLogger({
@@ -53,25 +55,33 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
       fileLevel: isE2E ? 'debug' : 'info',
       consoleLevel: isE2E ? null : 'warn',
     });
+    openLog = async () => {
+      await vscode.window.showTextDocument(vscode.Uri.file(logPath), { preview: true });
+    };
     logger.info(`[start] jvl activate node=${process.version} log=${logPath} e2e=${isE2E}`);
   } else {
     const outputChannel = vscode.window.createOutputChannel('JVL', { log: true });
     context.subscriptions.push(outputChannel);
+    openLog = () => {
+      outputChannel.show();
+    };
     logger = initLogger({
       output: outputChannel,
       consoleLevel: 'warn',
     });
     logger.info(`[start] jvl activate node=${process.version} output=JVL e2e=${isE2E}`);
   }
+  const feedback = new OperationFeedback(openLog);
+  context.subscriptions.push(feedback);
   const manager = new RepositoryManager(context, logger);
   context.subscriptions.push(manager);
 
   const contentProvider = new JvlViewContentProvider(manager);
   context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('jvl-view', contentProvider));
 
-  const reposProvider = new JvlWebviewProvider(manager, context.extensionUri, 'repos');
-  const changesProvider = new JvlWebviewProvider(manager, context.extensionUri, 'changes');
-  const logProvider = new JvlWebviewProvider(manager, context.extensionUri, 'log');
+  const reposProvider = new JvlWebviewProvider(manager, context.extensionUri, 'repos', feedback);
+  const changesProvider = new JvlWebviewProvider(manager, context.extensionUri, 'changes', feedback);
+  const logProvider = new JvlWebviewProvider(manager, context.extensionUri, 'log', feedback);
   const commitDetailsProvider = new CommitDetailsEditorProvider(manager, context.extensionUri);
   context.subscriptions.push(
     reposProvider,
@@ -106,14 +116,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     }
     undoRedoBusy = true;
     try {
-      await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Window, title: action === 'undo' ? 'Undoing...' : 'Redoing...' },
-        () => (action === 'undo' ? repo.client.undo() : repo.client.redo()),
-      );
-      await manager.refreshFocused(true);
-    } catch (err: unknown) {
-      getLogger().warn(`[jj] ${action} failed for ${repo.root}: ${String(err)}`);
-      void vscode.window.showErrorMessage(`JVL: ${String(err)}`);
+      await feedback.run({ title: action === 'undo' ? 'Undoing...' : 'Redoing...' }, async () => {
+        if (action === 'undo') {
+          await repo.client.undo();
+        } else {
+          await repo.client.redo();
+        }
+        await manager.refreshFocused(true);
+      });
     } finally {
       undoRedoBusy = false;
     }
@@ -121,13 +131,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
 
   context.subscriptions.push(
     vscode.commands.registerCommand('jvl.refreshAll', async () => {
-      await manager.scan();
+      await feedback.run({ title: 'Refreshing repositories...' }, () => manager.scan());
     }),
     vscode.commands.registerCommand('jvl.reposSort', async (arg?: unknown) => {
       await reposProvider.pickSort(arg);
     }),
     vscode.commands.registerCommand('jvl.refreshChanges', async () => {
-      await manager.refreshFocused(true);
+      await feedback.run({ title: 'Refreshing changes...' }, () => manager.refreshFocused(true));
     }),
     vscode.commands.registerCommand('jvl.undo', () => runUndoRedo('undo')),
     vscode.commands.registerCommand('jvl.redo', () => runUndoRedo('redo')),
@@ -149,7 +159,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
       const root =
         typeof arg === 'string' ? arg : ((arg as { root?: string } | undefined)?.root ?? manager.focusedRoot);
       if (root) {
-        await manager.untrackRepository(root);
+        await feedback.run({ title: 'Untracking repository...' }, () => manager.untrackRepository(root));
       }
     }),
     vscode.commands.registerCommand('jvl.openCommitDetails', async (arg?: unknown) => {
@@ -182,21 +192,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
         event.affectsConfiguration('jvl.ignoredRepositories') ||
         event.affectsConfiguration('jvl.binaryPath')
       ) {
-        await manager.scan();
+        await feedback.run({ title: 'Refreshing repositories...' }, () => manager.scan());
       } else if (
         event.affectsConfiguration('jvl.changesDepth') ||
         event.affectsConfiguration('jvl.logLimit') ||
         event.affectsConfiguration('jvl.remoteLogDepth')
       ) {
-        await manager.refreshFocused(true);
+        await feedback.run({ title: 'Refreshing changes...' }, () => manager.refreshFocused(true));
       }
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(async () => {
-      await manager.scan();
+      await feedback.run({ title: 'Refreshing repositories...' }, () => manager.scan());
     }),
   );
 
-  void manager.scan();
+  void feedback.run({ title: 'Scanning repositories...' }, () => manager.scan());
   return { manager };
 }
 
