@@ -11,6 +11,14 @@ const WATCH_DEBOUNCE_MS = 150;
 const SUMMARY_CONCURRENCY = 2;
 const STORAGE_REPOS_KEY = 'jvl.repos';
 const STORAGE_LAST_FOCUSED_KEY = 'jvl.lastFocused';
+const WORKSPACE_WATCH_PATTERN = '**/*';
+const OP_HEADS_WATCH_PATTERN = '.jj/repo/op_heads/heads/*';
+const IGNORED_WATCH_DIRS = new Set(['.jj', '.git']);
+
+interface RefreshOptions {
+  forceSnapshot?: boolean;
+  checkVersion?: boolean;
+}
 
 export interface RepoState {
   root: string;
@@ -22,7 +30,25 @@ export interface RepoState {
   lastCommitAt?: string;
   watchers: vscode.Disposable[];
   timer?: ReturnType<typeof setTimeout>;
+  pendingRefresh?: RefreshOptions;
+  queuedRefresh?: RefreshOptions;
   refreshing?: Promise<void>;
+}
+
+function mergeRefreshOptions(previous: RefreshOptions | undefined, next: RefreshOptions): RefreshOptions {
+  return {
+    forceSnapshot: previous?.forceSnapshot === true || next.forceSnapshot === true,
+    checkVersion: previous?.checkVersion === true || next.checkVersion === true,
+  };
+}
+
+function isIgnoredWatchPath(root: string, filePath: string): boolean {
+  const relative = path.relative(root, filePath);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return false;
+  }
+  const firstSegment = relative.split(path.sep)[0];
+  return IGNORED_WATCH_DIRS.has(firstSegment);
 }
 
 function firstLine(text: string): string {
@@ -204,7 +230,7 @@ export class RepositoryManager implements vscode.Disposable {
       this._onDidChange.fire();
 
       await runWithConcurrency([...this._repos.values()], SUMMARY_CONCURRENCY, async (repo) => {
-        await this.refreshRepo(repo).catch((err: unknown) => {
+        await this.refreshRepo(repo, { forceSnapshot: true, checkVersion: false }).catch((err: unknown) => {
           this._log.warn(`[refresh] failed for ${repo.root}: ${String(err)}`);
         });
       });
@@ -254,27 +280,41 @@ export class RepositoryManager implements vscode.Disposable {
       version: '',
       watchers: [],
     };
-    const patterns = ['**/*', '.jj/repo/store/op_heads/heads/*'];
-    for (const pattern of patterns) {
-      const watcher = vscode.workspace.createFileSystemWatcher(
-        new vscode.RelativePattern(vscode.Uri.file(root), pattern),
-      );
-      const schedule = () => this.scheduleRefresh(repo);
-      watcher.onDidChange(schedule);
-      watcher.onDidCreate(schedule);
-      watcher.onDidDelete(schedule);
-      repo.watchers.push(watcher);
-    }
+    const workspaceWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(root), WORKSPACE_WATCH_PATTERN),
+    );
+    const scheduleWorkspace = (uri: vscode.Uri) => {
+      if (isIgnoredWatchPath(root, uri.fsPath)) {
+        return;
+      }
+      this.scheduleRefresh(repo, { forceSnapshot: true, checkVersion: false });
+    };
+    workspaceWatcher.onDidChange(scheduleWorkspace);
+    workspaceWatcher.onDidCreate(scheduleWorkspace);
+    workspaceWatcher.onDidDelete(scheduleWorkspace);
+    repo.watchers.push(workspaceWatcher);
+
+    const opHeadsWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(root), OP_HEADS_WATCH_PATTERN),
+    );
+    const scheduleOpHeads = () => this.scheduleRefresh(repo, { checkVersion: true, forceSnapshot: false });
+    opHeadsWatcher.onDidChange(scheduleOpHeads);
+    opHeadsWatcher.onDidCreate(scheduleOpHeads);
+    opHeadsWatcher.onDidDelete(scheduleOpHeads);
+    repo.watchers.push(opHeadsWatcher);
     return repo;
   }
 
-  private scheduleRefresh(repo: RepoState): void {
+  private scheduleRefresh(repo: RepoState, options: RefreshOptions): void {
+    repo.pendingRefresh = mergeRefreshOptions(repo.pendingRefresh, options);
     if (repo.timer) {
       clearTimeout(repo.timer);
     }
     repo.timer = setTimeout(() => {
       repo.timer = undefined;
-      void this.refreshRepo(repo)
+      const pending = repo.pendingRefresh ?? {};
+      repo.pendingRefresh = undefined;
+      void this.refreshRepo(repo, pending)
         .then(() => (this._focusedRoot === repo.root ? this.refreshLog(repo) : undefined))
         .catch((err: unknown) => {
           this._log.warn(`[watch] refresh failed for ${repo.root}: ${String(err)}`);
@@ -287,31 +327,50 @@ export class RepositoryManager implements vscode.Disposable {
       clearTimeout(repo.timer);
       repo.timer = undefined;
     }
+    repo.pendingRefresh = undefined;
+    repo.queuedRefresh = undefined;
     for (const watcher of repo.watchers) {
       watcher.dispose();
     }
     repo.watchers = [];
   }
 
-  async refreshRepo(repo: RepoState, force = false): Promise<void> {
+  async refreshRepo(repo: RepoState, options: RefreshOptions = {}): Promise<void> {
     if (repo.refreshing) {
+      repo.queuedRefresh = mergeRefreshOptions(repo.queuedRefresh, options);
       return repo.refreshing;
     }
-    const run = this.refreshRepoInner(repo, force).finally(() => {
+    const run = (async () => {
+      let current: RefreshOptions | undefined = options;
+      while (current) {
+        await this.refreshRepoInner(repo, current);
+        current = repo.queuedRefresh;
+        repo.queuedRefresh = undefined;
+      }
+    })().finally(() => {
       repo.refreshing = undefined;
     });
     repo.refreshing = run;
     return run;
   }
 
-  private async refreshRepoInner(repo: RepoState, force: boolean): Promise<void> {
+  private async refreshRepoInner(repo: RepoState, options: RefreshOptions): Promise<void> {
+    const forceSnapshot = options.forceSnapshot === true;
     const before = await repo.client.getOpHeadsVersion();
-    if (!force && repo.snapshot && before && repo.snapshot.version === before) {
+    if (
+      !forceSnapshot &&
+      options.checkVersion === true &&
+      repo.snapshot &&
+      before &&
+      repo.snapshot.version === before
+    ) {
       return;
     }
-    await repo.client.status().catch((err: unknown) => {
-      this._log.warn(`[jj] status failed for ${repo.root}: ${String(err)}`);
-    });
+    if (forceSnapshot) {
+      await repo.client.status().catch((err: unknown) => {
+        this._log.warn(`[jj] status failed for ${repo.root}: ${String(err)}`);
+      });
+    }
     const version = await repo.client.getOpHeadsVersion();
     const current = await repo.client.getCurrentEntry();
     const depth = this.getConfig('changesDepth', 0);
@@ -320,7 +379,7 @@ export class RepositoryManager implements vscode.Disposable {
     const after = await repo.client.getOpHeadsVersion();
     if (isStaleSnapshot(version, after)) {
       setTimeout(() => {
-        void this.refreshRepo(repo, true).catch((err: unknown) => {
+        void this.refreshRepo(repo, { forceSnapshot: true, checkVersion: false }).catch((err: unknown) => {
           this._log.warn(`[refresh] stale retry failed for ${repo.root}: ${String(err)}`);
         });
       }, WATCH_DEBOUNCE_MS);
@@ -387,7 +446,10 @@ export class RepositoryManager implements vscode.Disposable {
     if (!repo) {
       return;
     }
-    await this.refreshRepo(repo, force);
+    const options: RefreshOptions = force
+      ? { forceSnapshot: true, checkVersion: false }
+      : { forceSnapshot: false, checkVersion: true };
+    await this.refreshRepo(repo, options);
     await this.refreshLog(repo, force);
   }
 
@@ -404,8 +466,11 @@ export class RepositoryManager implements vscode.Disposable {
       await this.scan();
       return;
     }
+    const options: RefreshOptions = force
+      ? { forceSnapshot: true, checkVersion: false }
+      : { forceSnapshot: false, checkVersion: true };
     await runWithConcurrency([...this._repos.values()], SUMMARY_CONCURRENCY, async (repo) => {
-      await this.refreshRepo(repo, force).catch((err: unknown) => {
+      await this.refreshRepo(repo, options).catch((err: unknown) => {
         this._log.warn(`[refresh] failed for ${repo.root}: ${String(err)}`);
       });
     });
