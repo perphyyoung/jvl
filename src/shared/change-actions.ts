@@ -1,5 +1,6 @@
 export type ChangesActionId =
   | 'openFile'
+  | 'openDiff'
   | 'restore'
   | 'squashFilesIntoAncestor'
   | 'squashFilesIntoParent'
@@ -28,6 +29,13 @@ export const CHANGE_ACTIONS: Record<ChangesActionId, ChangeActionDef> = {
     id: 'openFile',
     label: 'Open File',
     icon: 'codicon-go-to-file',
+    group: 'inline',
+    hover: true,
+  },
+  openDiff: {
+    id: 'openDiff',
+    label: 'Open Diff',
+    icon: 'codicon-diff-single',
     group: 'inline',
     hover: true,
   },
@@ -133,16 +141,18 @@ export interface RowActionContext {
   canSquashAncestor: boolean;
   canSquashIntoAncestor: boolean;
   hasChild: boolean;
+  openDiffOnClick?: boolean;
 }
 
 export function getRowActions(ctx: RowActionContext): ChangeActionDef[] {
   if (ctx.rowType === 'folder') {
     return ctx.groupKind === 'working-copy' ? [CHANGE_ACTIONS.untrack] : [];
   }
+  const openAction = ctx.openDiffOnClick === false ? CHANGE_ACTIONS.openDiff : CHANGE_ACTIONS.openFile;
   if (ctx.groupKind === 'conflicts') {
-    return [CHANGE_ACTIONS.openFile, CHANGE_ACTIONS.restore];
+    return [openAction, CHANGE_ACTIONS.restore];
   }
-  const actions: ChangeActionDef[] = [CHANGE_ACTIONS.openFile, CHANGE_ACTIONS.restore];
+  const actions: ChangeActionDef[] = [openAction, CHANGE_ACTIONS.restore];
   if (ctx.groupKind === 'working-copy') {
     if (ctx.canSquashIntoAncestor) {
       actions.push(CHANGE_ACTIONS.squashFilesIntoAncestor);

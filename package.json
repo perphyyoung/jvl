@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -244,6 +244,11 @@
           "default": 0,
           "minimum": 0,
           "description": "Mutable ancestors shown in Changes view. 0 shows all."
+        },
+        "jvl.openDiffOnClick": {
+          "type": "boolean",
+          "default": true,
+          "description": "Clicking a change opens the diff editor. Disable to open the working copy file instead."
         },
         "jvl.logLimit": {
           "type": "number",

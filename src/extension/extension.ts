@@ -186,6 +186,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
       }
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (event.affectsConfiguration('jvl.openDiffOnClick')) {
+        changesProvider.refreshState();
+      }
       if (
         event.affectsConfiguration('jvl.detectSubRepositories') ||
         event.affectsConfiguration('jvl.scanRepositories') ||

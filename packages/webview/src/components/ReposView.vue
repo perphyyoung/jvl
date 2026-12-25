@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import type { JvlWebviewState, RepoRow } from '@shared/types';
 import { post } from '../bridge';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue';
@@ -7,13 +7,6 @@ import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue';
 const props = defineProps<{ state: JvlWebviewState }>();
 const menu = ref<{ x: number; y: number; row: RepoRow } | undefined>(undefined);
 const menuItems: ContextMenuItem[] = [{ label: 'Untrack Repository', action: 'untrack', danger: true }];
-
-watch(
-  () => props.state.seq,
-  () => {
-    menu.value = undefined;
-  },
-);
 
 function focus(root: string): void {
   post({ type: 'focusRepository', payload: { root } });

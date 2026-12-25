@@ -102,6 +102,7 @@ export interface JvlWebviewState {
   log?: LogSnapshot;
   draft: string;
   viewMode: 'list' | 'tree';
+  openDiffOnClick: boolean;
   reposLoading: boolean;
   loading: boolean;
   sortKey: RepoSortKey;

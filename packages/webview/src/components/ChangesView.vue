@@ -191,6 +191,7 @@ function rowActions(group: DisplayGroup, row: DisplayRow): ChangeActionDef[] {
     canSquashAncestor: group.canSquash === true,
     canSquashIntoAncestor: group.canSquashIntoAncestor,
     hasChild: snapshot?.hasChild === true,
+    openDiffOnClick: props.state.openDiffOnClick,
   });
 }
 
@@ -269,6 +270,19 @@ function onInput(): void {
   post({ type: 'draft', payload: { description: draft.value } });
 }
 
+function postOpenDiff(root: string, group: DisplayGroup, row: DisplayRow): void {
+  post({
+    type: 'openFile',
+    payload: {
+      root,
+      path: row.path,
+      revision: group.isWorkingCopy ? '@' : group.changeId,
+      isWorkingCopy: group.isWorkingCopy,
+      status: row.change?.status,
+    },
+  });
+}
+
 function openRow(group: DisplayGroup, row: DisplayRow): void {
   if (row.type === 'folder') {
     toggleFolder(group, row.path);
@@ -278,16 +292,11 @@ function openRow(group: DisplayGroup, row: DisplayRow): void {
   if (!snapshot) {
     return;
   }
-  post({
-    type: 'openFile',
-    payload: {
-      root: snapshot.root,
-      path: row.path,
-      revision: group.isWorkingCopy ? '@' : group.changeId,
-      isWorkingCopy: group.isWorkingCopy,
-      status: row.change?.status,
-    },
-  });
+  if (props.state.openDiffOnClick || row.change?.status === 'deleted') {
+    postOpenDiff(snapshot.root, group, row);
+    return;
+  }
+  post({ type: 'openWorkingFile', payload: { root: snapshot.root, path: row.path } });
 }
 
 function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActionId): void {
@@ -300,6 +309,9 @@ function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActio
   switch (action) {
     case 'openFile':
       post({ type: 'openWorkingFile', payload: { root, path: row.path } });
+      return;
+    case 'openDiff':
+      postOpenDiff(root, group, row);
       return;
     case 'restore':
       post({ type: 'restore', payload: { root, revision, paths: row.paths } });

@@ -549,6 +549,14 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
     );
   }
 
+  private _openDiffOnClick(): boolean {
+    return vscode.workspace.getConfiguration('jvl').get<boolean>('openDiffOnClick', true);
+  }
+
+  refreshState(): void {
+    this._postState();
+  }
+
   private _statePayload(): JvlWebviewState {
     const focusedRoot = this._manager.focusedRoot;
     const focusedRepo = this._manager.focusedRepo;
@@ -570,6 +578,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
       log: focusedRepo?.log,
       draft: focusedRoot ? (this._drafts.get(focusedRoot) ?? '') : '',
       viewMode: this._viewMode,
+      openDiffOnClick: this._openDiffOnClick(),
       reposLoading: this._reloading || this._manager.scanning || !this._manager.scanned,
       loading: this._manager.scanning || Boolean(focusedRepo?.refreshing),
       sortKey: this._sortKey,

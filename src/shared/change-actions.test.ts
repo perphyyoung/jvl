@@ -76,6 +76,19 @@ describe('getRowActions', () => {
     expect(hover).toEqual(['openFile', 'restore', 'squashFilesIntoParent']);
   });
 
+  it('swaps the first hover action when openDiffOnClick is false', () => {
+    const disabled = getRowActions({ ...baseRow, openDiffOnClick: false });
+    expect(disabled[0].id).toBe('openDiff');
+    expect(disabled[0].label).toBe('Open Diff');
+    expect(disabled[0].icon).toBe('codicon-diff-single');
+    expect(getHoverActions(disabled).map((action) => action.id)).toEqual([
+      'openDiff',
+      'restore',
+      'squashFilesIntoParent',
+    ]);
+    expect(toMenuEntries(disabled)[0].action).toBe('openDiff');
+  });
+
   it('uses original project icons and Open File label', () => {
     const [open] = getRowActions(baseRow);
     expect(open.label).toBe('Open File');
