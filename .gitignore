@@ -2,6 +2,9 @@ node_modules/
 dist/
 out/
 tmp/
+tmp*
+temp*
+temp/
 .vscode-test/
 test-results/
 playwright-report/

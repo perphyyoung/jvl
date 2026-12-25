@@ -306,6 +306,7 @@ function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActio
   }
   const root = snapshot.root;
   const revision = group.isWorkingCopy ? '@' : group.changeId;
+  const paths = [...row.paths];
   switch (action) {
     case 'openFile':
       post({ type: 'openWorkingFile', payload: { root, path: row.path } });
@@ -314,16 +315,16 @@ function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActio
       postOpenDiff(root, group, row);
       return;
     case 'restore':
-      post({ type: 'restore', payload: { root, revision, paths: row.paths } });
+      post({ type: 'restore', payload: { root, revision, paths } });
       return;
     case 'squashFilesIntoAncestor':
-      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'ancestor' } });
+      post({ type: 'squashFiles', payload: { root, revision, paths, target: 'ancestor' } });
       return;
     case 'squashFilesIntoParent':
-      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'parent' } });
+      post({ type: 'squashFiles', payload: { root, revision, paths, target: 'parent' } });
       return;
     case 'squashFilesIntoChild':
-      post({ type: 'squashFiles', payload: { root, revision, paths: row.paths, target: 'child' } });
+      post({ type: 'squashFiles', payload: { root, revision, paths, target: 'child' } });
       return;
     case 'splitAbove':
     case 'splitBelow':
@@ -338,7 +339,7 @@ function runRowAction(group: DisplayGroup, row: DisplayRow, action: ChangesActio
       });
       return;
     case 'untrack':
-      post({ type: 'untrack', payload: { root, paths: row.paths, folder: row.folder } });
+      post({ type: 'untrack', payload: { root, paths, folder: row.folder } });
       return;
     default:
       return;
