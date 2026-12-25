@@ -1,7 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, type ElectronApplication, type Frame, type Page } from '@playwright/test';
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Frame,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { downloadAndUnzipVSCode, SilentReporter } from '@vscode/test-electron';
 import { e2eLog } from './e2e-logger';
 
@@ -198,4 +205,66 @@ export async function ensurePaneOpen(page: Page, title: string): Promise<void> {
 
 export function editorContent(page: Page) {
   return page.locator('.monaco-editor').first();
+}
+
+/**
+ * Opens a workspace file through VS Code Quick Open. The path is workspace-relative so
+ * it uniquely targets the current test repository even when older repo directories remain.
+ */
+export async function openFileInEditor(page: Page, workspaceRelativePath: string): Promise<Locator> {
+  await page.keyboard.press('Control+P');
+  const quickInput = page.locator('.quick-input-widget input');
+  await quickInput.waitFor({ state: 'visible', timeout: OPERATION_TIMEOUT_MS });
+  await quickInput.fill(workspaceRelativePath);
+  // The quick-pick row renders filename and parent directory as separate spans without a slash,
+  // so wait for the unique row matching the basename instead of the raw path string.
+  const row = page.locator('.quick-input-list .monaco-list-row').filter({
+    hasText: path.basename(workspaceRelativePath),
+  });
+  await expect(row).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  const editor = editorContent(page);
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+export async function showLineHover(page: Page): Promise<Locator> {
+  await page.keyboard.press('Control+K');
+  await page.keyboard.press('Control+I');
+  return page.getByRole('tooltip');
+}
+
+export async function lineHasDecoration(line: Locator, text: string): Promise<boolean> {
+  return line.evaluate((element, expected) => {
+    const matches = (value: string | null | undefined): boolean => (value ?? '').includes(expected);
+    const walk = (node: unknown): boolean => {
+      const current = node as {
+        nodeType?: number;
+        textContent?: string | null;
+        childNodes?: ArrayLike<unknown>;
+        ownerDocument?: { defaultView?: { getComputedStyle(el: unknown, pseudo?: string): { content?: string } } };
+      };
+      if (current.nodeType === 3) {
+        return matches(current.textContent);
+      }
+      if (current.nodeType !== 1) {
+        return false;
+      }
+      const style = current.ownerDocument?.defaultView?.getComputedStyle(current, '::after');
+      if (matches(style?.content)) {
+        return true;
+      }
+      const children = current.childNodes;
+      if (!children) {
+        return false;
+      }
+      for (let index = 0; index < children.length; index++) {
+        if (walk(children[index])) {
+          return true;
+        }
+      }
+      return false;
+    };
+    return walk(element);
+  }, text);
 }

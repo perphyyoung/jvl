@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
-import type { CommitDetailsState, JvlWebviewState } from '@shared/types';
+import type { CommitDetailsState, JvlWebviewState, LineHistoryState } from '@shared/types';
 import { onHostMessage, post } from './bridge';
 import ChangesView from './components/ChangesView.vue';
 import CommitDetailsView from './components/CommitDetailsView.vue';
+import LineHistoryView from './components/LineHistoryView.vue';
 import LogView from './components/LogView.vue';
 import ReposView from './components/ReposView.vue';
 
-type WebviewState = JvlWebviewState | CommitDetailsState;
+type WebviewState = JvlWebviewState | CommitDetailsState | LineHistoryState;
 
 const props = defineProps<{ initialState?: WebviewState }>();
 const state = ref<WebviewState | undefined>(props.initialState);
@@ -34,6 +35,7 @@ onUnmounted(() => off?.());
   <div class="jvl-app">
     <template v-if="state">
       <CommitDetailsView v-if="state.mode === 'commitDetails'" :state="state" />
+      <LineHistoryView v-else-if="state.mode === 'lineHistory'" :state="state" />
       <ReposView v-else-if="state.mode === 'repos'" :state="state" />
       <ChangesView v-else-if="state.mode === 'changes'" :state="state" />
       <LogView v-else :state="state" />

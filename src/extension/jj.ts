@@ -10,6 +10,7 @@ import {
   LOG_ENTRY_WITHOUT_CHANGES_SCHEMA,
   LOG_ENTRY_WITH_CHANGES_SCHEMA,
 } from '../shared/jj-template';
+import { parseAnnotationOutput, type LineAnnotation } from '../shared/line-blame';
 import { UPLOAD_TIMEOUT_MS } from '../shared/upload';
 import type { JjBookmark, JjLogEntry } from '../shared/types';
 
@@ -283,6 +284,41 @@ export class JjClient {
       ignoreWorkingCopy: true,
       trim: false,
     });
+  }
+
+  async getWorkingCopyCommitId(): Promise<string | undefined> {
+    try {
+      const output = await this.run(['log', '--no-graph', '-r', '@', '-T', 'commit_id', '-n', '1'], {
+        ignoreWorkingCopy: true,
+      });
+      const id = output.trim();
+      return id || undefined;
+    } catch (err: unknown) {
+      getLogger().debug(`[jj] working copy id failed in ${this.root}: ${String(err)}`);
+      return undefined;
+    }
+  }
+
+  async annotateFile(
+    filePath: string,
+    revision = '@',
+    lineRange?: { from: number; to: number },
+  ): Promise<LineAnnotation[] | undefined> {
+    const record =
+      'line_number ++ "\\t" ++ commit.commit_id() ++ "\\t" ++ commit.commit_id().short() ++ "\\t" ++ commit.author().name() ++ "\\t" ++ commit.committer().timestamp().format("%s") ++ "\\t" ++ commit.description().first_line() ++ "\\n"';
+    const template = lineRange
+      ? `if(line_number >= ${lineRange.from} && line_number <= ${lineRange.to}, ${record}, "")`
+      : record;
+    try {
+      const output = await this.run(['file', 'annotate', '-r', revision, '-T', template, '--', filePath], {
+        ignoreWorkingCopy: revision !== '@',
+      });
+      const annotations = parseAnnotationOutput(output);
+      return annotations.length > 0 ? annotations : undefined;
+    } catch (err: unknown) {
+      getLogger().debug(`[jj] annotate failed ${filePath}@${revision} in ${this.root}: ${String(err)}`);
+      return undefined;
+    }
   }
 
   private async getHeadsDir(): Promise<string> {

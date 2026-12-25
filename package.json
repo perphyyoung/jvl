@@ -143,6 +143,10 @@
         "title": "Open Commit Details"
       },
       {
+        "command": "jvl.lineHistory",
+        "title": "Show Line History"
+      },
+      {
         "command": "jvl.completeSquashRevision",
         "title": "Complete Squash Revision",
         "icon": "$(check)"
@@ -160,6 +164,13 @@
           "command": "jvl.completeSquashRevision",
           "group": "navigation",
           "when": "resourceFilename == 'SQUASH_MSG'"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "jvl.lineHistory",
+          "group": "navigation",
+          "when": "resourceScheme == 'file'"
         }
       ],
       "view/title": [
@@ -249,6 +260,31 @@
           "type": "boolean",
           "default": true,
           "description": "Clicking a change opens the diff editor. Disable to open the working copy file instead."
+        },
+        "jvl.lineBlame.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the commit that last touched the current line at the end of that line."
+        },
+        "jvl.lineBlame.delay": {
+          "type": "number",
+          "default": 150,
+          "description": "Delay (ms) after the cursor moves before the line blame is shown."
+        },
+        "jvl.lineBlame.documentDelay": {
+          "type": "number",
+          "default": 400,
+          "description": "Delay (ms) after an edit before the line blame is recomputed. The blame is hidden while editing."
+        },
+        "jvl.lineBlame.maxFileLines": {
+          "type": "number",
+          "default": 5000,
+          "description": "Files with more lines than this are not annotated."
+        },
+        "jvl.lineBlame.showHover": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a tooltip when hovering the annotated line."
         },
         "jvl.logLimit": {
           "type": "number",

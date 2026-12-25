@@ -2,6 +2,8 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 import { CommitDetailsEditorProvider, COMMIT_DETAILS_VIEW_TYPE, openCommitDetails } from './commit-details';
 import { JjClient } from './jj';
+import { LineBlameProvider } from './line-blame-provider';
+import { LineHistoryService } from './line-history';
 import { getLogger, initLogger, LOG_FILE_NAME, type JvlLogger } from './logger';
 import { OperationFeedback } from './operation-feedback';
 import { RepositoryManager } from './repository-manager';
@@ -83,11 +85,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
   const changesProvider = new JvlWebviewProvider(manager, context.extensionUri, 'changes', feedback);
   const logProvider = new JvlWebviewProvider(manager, context.extensionUri, 'log', feedback);
   const commitDetailsProvider = new CommitDetailsEditorProvider(manager, context.extensionUri);
+  const lineBlameProvider = new LineBlameProvider(manager);
+  const lineHistoryService = new LineHistoryService(manager, context.extensionUri, feedback);
   context.subscriptions.push(
     reposProvider,
     changesProvider,
     logProvider,
     commitDetailsProvider,
+    lineBlameProvider,
+    lineHistoryService,
     vscode.window.registerWebviewViewProvider('jvl.reposView', reposProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -177,6 +183,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
         return;
       }
       await completeSquashMessage(messagePath, manager);
+    }),
+    vscode.commands.registerCommand('jvl.lineHistory', async (arg?: unknown) => {
+      await lineHistoryService.open(arg);
     }),
     vscode.window.tabGroups.onDidChangeTabs((event) => {
       for (const tab of event.closed) {

@@ -59,3 +59,10 @@ export const CommitDetailsMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export type CommitDetailsMessage = z.infer<typeof CommitDetailsMessageSchema>;
+
+export const LineHistoryMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ready') }),
+  z.object({ type: z.literal('openEntry'), payload: z.object({ sha: z.string().min(1) }) }),
+]);
+
+export type LineHistoryMessage = z.infer<typeof LineHistoryMessageSchema>;

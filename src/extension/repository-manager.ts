@@ -113,6 +113,23 @@ export class RepositoryManager implements vscode.Disposable {
     return root ? this._repos.get(root) : undefined;
   }
 
+  getRepoForFile(filePath: string): RepoState | undefined {
+    const normalized = normalizeForCompare(path.resolve(filePath));
+    let best: RepoState | undefined;
+    let bestLength = -1;
+    for (const repo of this._repos.values()) {
+      const root = normalizeForCompare(path.resolve(repo.root));
+      if (normalized !== root && !normalized.startsWith(`${root}/`)) {
+        continue;
+      }
+      if (root.length > bestLength) {
+        best = repo;
+        bestLength = root.length;
+      }
+    }
+    return best;
+  }
+
   private getConfig<T>(key: string, defaultValue: T): T {
     return vscode.workspace.getConfiguration('jvl').get<T>(key, defaultValue);
   }

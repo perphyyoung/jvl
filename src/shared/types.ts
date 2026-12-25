@@ -1,3 +1,5 @@
+import type { LineHistoryEntry } from './line-history';
+
 export type JvlViewMode = 'repos' | 'changes' | 'log';
 
 export type RepoSortKey = 'workspace' | 'name' | 'nameDesc' | 'recentCommit' | 'changeCount' | 'conflicts';
@@ -117,5 +119,14 @@ export interface CommitDetailsState {
   persisted: string;
   saving: boolean;
   error?: string;
+  seq: number;
+}
+
+export interface LineHistoryState {
+  mode: 'lineHistory';
+  root: string;
+  path: string;
+  line: number;
+  entries: LineHistoryEntry[];
   seq: number;
 }

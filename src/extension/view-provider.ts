@@ -15,6 +15,7 @@ import { getLogger, type LogLevel } from './logger';
 import type { OperationFeedback } from './operation-feedback';
 import type { RepositoryManager, RepoState } from './repository-manager';
 import { beginSquashMessageEdit } from './squash-message';
+import { createRevisionContentUri } from './revision-uri';
 import { getWebviewHtml } from './webview-html';
 
 function toStringArray(value: unknown): string[] {
@@ -675,11 +676,7 @@ export class JvlWebviewProvider implements vscode.WebviewViewProvider, vscode.Di
   }
 
   private _contentUri(root: string, revision: string, filePath: string): vscode.Uri {
-    return vscode.Uri.from({
-      scheme: 'jvl-view',
-      path: `/${filePath.replace(/\\/g, '/')}`,
-      query: new URLSearchParams({ root, rev: revision }).toString(),
-    });
+    return createRevisionContentUri(root, revision, filePath);
   }
 
   private async _openFile(payload: OpenFilePayload): Promise<void> {
