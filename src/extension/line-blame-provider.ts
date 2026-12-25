@@ -8,8 +8,13 @@ import {
   formatUncommittedHoverMarkdown,
   isUncommittedLine,
   lineBlameCacheKey,
+  parseUnifiedDiff,
+  pickLineChange,
+  type DiffChunkLike,
   type LineAnnotation,
+  type LineChange,
 } from '../shared/line-blame';
+import { buildBufferToCommitLineMap } from '../shared/line-map';
 import { getLogger } from './logger';
 import type { RepositoryManager, RepoState } from './repository-manager';
 
@@ -31,7 +36,7 @@ const TRUSTED_COMMANDS = [LINE_HISTORY_COMMAND];
 
 interface HoverEntry {
   line: number;
-  markdown: string;
+  resolve: () => Promise<string>;
 }
 
 interface RenderedEntry {
@@ -48,6 +53,10 @@ export class LineBlameProvider implements vscode.Disposable {
   private readonly _decoration: vscode.TextEditorDecorationType;
   private readonly _disposables: vscode.Disposable[] = [];
   private readonly _cache = new Map<string, LineAnnotation[] | undefined>();
+  private readonly _detailsCache = new Map<string, string | undefined>();
+  private readonly _parentCache = new Map<string, LineAnnotation[] | undefined>();
+  private readonly _diffCache = new Map<string, readonly DiffChunkLike[] | undefined>();
+  private readonly _contentCache = new Map<string, string[] | undefined>();
   private readonly _hoverByUri = new Map<string, HoverEntry>();
   private readonly _rendered = new Map<string, RenderedEntry>();
   private _timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +96,10 @@ export class LineBlameProvider implements vscode.Disposable {
         if (!repo) {
           return;
         }
-        this._invalidate(event.document.uri.fsPath);
+        const relativePath = path.relative(repo.root, event.document.uri.fsPath).replace(/\\/g, '/');
+        const validRelative =
+          relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath) ? relativePath : undefined;
+        this._invalidate(event.document.uri.fsPath, validRelative);
         for (const editor of vscode.window.visibleTextEditors) {
           if (editor.document.uri.toString() !== event.document.uri.toString()) {
             continue;
@@ -136,6 +148,10 @@ export class LineBlameProvider implements vscode.Disposable {
     this._disposables.length = 0;
     this._decoration.dispose();
     this._cache.clear();
+    this._detailsCache.clear();
+    this._parentCache.clear();
+    this._diffCache.clear();
+    this._contentCache.clear();
     this._hoverByUri.clear();
     this._rendered.clear();
   }
@@ -152,7 +168,7 @@ export class LineBlameProvider implements vscode.Disposable {
       this._clearAll();
       return;
     }
-    const delay = Math.max(
+    const delayMs = Math.max(
       0,
       kind === 'document'
         ? this._getConfig('documentDelay', DEFAULT_DOCUMENT_DELAY_MS)
@@ -176,7 +192,7 @@ export class LineBlameProvider implements vscode.Disposable {
     this._timer = setTimeout(() => {
       this._timer = undefined;
       void this._update(editor);
-    }, delay);
+    }, delayMs);
   }
 
   private _scheduleRetry(editor: vscode.TextEditor): void {
@@ -236,14 +252,16 @@ export class LineBlameProvider implements vscode.Disposable {
       return;
     }
 
-    const window = this._annotationWindow(document, line);
-    const cacheSignature = window ? `${contentSignature}#${window.from}-${window.to}` : contentSignature;
+    const annotationWindow = this._annotationWindow(document, line);
+    const cacheSignature = annotationWindow
+      ? `${contentSignature}#${annotationWindow.from}-${annotationWindow.to}`
+      : contentSignature;
     let cacheKey = lineBlameCacheKey(root, document.uri.fsPath, cacheSignature, workingCopyCommitId);
     const cached = this._cache.has(cacheKey);
     let annotations = this._cache.get(cacheKey);
     if (!cached) {
       try {
-        annotations = await repo.client.annotateFile(relativePath, '@', window);
+        annotations = await repo.client.annotateFile(relativePath, '@', annotationWindow);
         workingCopyCommitId = await this._getWorkingCopyCommitId(repo, true);
       } catch (err: unknown) {
         annotations = undefined;
@@ -254,7 +272,7 @@ export class LineBlameProvider implements vscode.Disposable {
       }
       cacheKey = lineBlameCacheKey(root, document.uri.fsPath, cacheSignature, workingCopyCommitId);
       this._cache.set(cacheKey, annotations);
-      this._trimCache();
+      this._trimCache(this._cache);
     }
 
     if (this._disposed || requestId !== this._requestId || document.version !== version) {
@@ -277,24 +295,32 @@ export class LineBlameProvider implements vscode.Disposable {
 
     const showHover = this._getConfig('showHover', true);
     const lineHistoryLink = buildLineHistoryLink(root, relativePath, annotation.line);
-    const markdown = uncommitted
-      ? formatUncommittedHoverMarkdown(lineHistoryLink)
-      : formatHoverMarkdown(annotation, { lineHistoryLink });
-    this._applyDecoration(
-      editor,
-      line,
-      text,
-      showHover ? markdown : undefined,
-      { line, annotation, uncommitted },
-      version,
-    );
+    const hover = showHover
+      ? {
+          resolve: () =>
+            this._resolveHoverMarkdown(
+              repo,
+              root,
+              relativePath,
+              annotation,
+              uncommitted,
+              workingCopyCommitId,
+              contentSignature,
+              annotationWindow,
+              line,
+              document,
+              lineHistoryLink,
+            ),
+        }
+      : undefined;
+    this._applyDecoration(editor, line, text, hover, { line, annotation, uncommitted }, version);
   }
 
   private _applyDecoration(
     editor: vscode.TextEditor,
     line: number,
     text: string,
-    hoverMarkdown: string | undefined,
+    hover: { resolve: () => Promise<string> } | undefined,
     relativeState: RenderedEntry,
     expectedVersion: number,
   ): void {
@@ -306,22 +332,186 @@ export class LineBlameProvider implements vscode.Disposable {
     this._clearAll();
     editor.setDecorations(this._decoration, [{ range, renderOptions: { after: { contentText: text } } }]);
     const uri = document.uri.toString();
-    if (hoverMarkdown === undefined) {
+    if (hover === undefined) {
       this._hoverByUri.delete(uri);
     } else {
-      this._hoverByUri.set(uri, { line, markdown: hoverMarkdown });
+      this._hoverByUri.set(uri, { line, resolve: hover.resolve });
     }
     this._rendered.set(uri, relativeState);
   }
 
-  private _provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
-    const entry = this._hoverByUri.get(document.uri.toString());
+  private async _provideHover(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+  ): Promise<vscode.Hover | undefined> {
+    const uri = document.uri.toString();
+    const entry = this._hoverByUri.get(uri);
     if (!entry || entry.line !== position.line) {
       return undefined;
     }
-    const markdown = new vscode.MarkdownString(entry.markdown);
+    let text: string;
+    try {
+      text = await entry.resolve();
+    } catch (err: unknown) {
+      getLogger().debug(`[LineBlame] hover failed for ${document.uri.fsPath}:${position.line + 1}: ${String(err)}`);
+      return undefined;
+    }
+    if (!text || this._hoverByUri.get(uri) !== entry) {
+      return undefined;
+    }
+    const markdown = new vscode.MarkdownString(text);
     markdown.isTrusted = { enabledCommands: TRUSTED_COMMANDS };
     return new vscode.Hover(markdown, document.lineAt(entry.line).range);
+  }
+
+  private async _resolveHoverMarkdown(
+    repo: RepoState,
+    root: string,
+    relativePath: string,
+    annotation: LineAnnotation,
+    uncommitted: boolean,
+    workingCopyCommitId: string | undefined,
+    contentSignature: string,
+    window: { from: number; to: number } | undefined,
+    line: number,
+    document: vscode.TextDocument,
+    lineHistoryLink: string,
+  ): Promise<string> {
+    const showDiff = this._getConfig('showLineDiff', true);
+    if (uncommitted) {
+      const [diff, parentAnnotations] = await Promise.all([
+        showDiff
+          ? this._getLineChange(repo, annotation.commitId, relativePath, line, document)
+          : Promise.resolve(undefined),
+        this._getParentAnnotations(repo, root, contentSignature, relativePath, workingCopyCommitId, window),
+      ]);
+      const parentAnnotation = findAnnotation(parentAnnotations, line);
+      const description = parentAnnotation
+        ? await this._getCommitDescription(repo, parentAnnotation.commitId)
+        : undefined;
+      return formatUncommittedHoverMarkdown(parentAnnotation, description, diff, lineHistoryLink);
+    }
+    const [diff, description] = await Promise.all([
+      showDiff
+        ? this._getLineChange(repo, annotation.commitId, relativePath, line, document)
+        : Promise.resolve(undefined),
+      this._getCommitDescription(repo, annotation.commitId),
+    ]);
+    return formatHoverMarkdown(annotation, { description, diff, lineHistoryLink });
+  }
+
+  private async _getParentAnnotations(
+    repo: RepoState,
+    root: string,
+    contentSignature: string,
+    relativePath: string,
+    workingCopyCommitId: string | undefined,
+    window: { from: number; to: number } | undefined,
+  ): Promise<LineAnnotation[] | undefined> {
+    const windowKey = window ? `#${window.from}-${window.to}` : '';
+    const key = `@-|${root}|${relativePath}|${contentSignature}${windowKey}|${workingCopyCommitId ?? ''}`;
+    if (this._parentCache.has(key)) {
+      return this._parentCache.get(key);
+    }
+    let annotations: LineAnnotation[] | undefined;
+    try {
+      annotations = await repo.client.annotateFile(relativePath, '@-', window);
+    } catch (err: unknown) {
+      getLogger().debug(`[LineBlame] parent annotate failed for ${relativePath}: ${String(err)}`);
+    }
+    this._parentCache.set(key, annotations);
+    this._trimCache(this._parentCache);
+    return annotations;
+  }
+
+  private async _getCommitDescription(repo: RepoState, commitId: string): Promise<string | undefined> {
+    if (this._detailsCache.has(commitId)) {
+      return this._detailsCache.get(commitId);
+    }
+    let description: string | undefined;
+    try {
+      description = await repo.client.getCommitDescription(commitId);
+    } catch (err: unknown) {
+      getLogger().debug(`[LineBlame] commit description failed for ${commitId}: ${String(err)}`);
+    }
+    this._detailsCache.set(commitId, description);
+    this._trimCache(this._detailsCache);
+    return description;
+  }
+
+  private async _getLineChange(
+    repo: RepoState,
+    revision: string,
+    relativePath: string,
+    zeroBasedLine: number,
+    document: vscode.TextDocument,
+  ): Promise<LineChange | undefined> {
+    const [chunks, commitLines] = await Promise.all([
+      this._getDiffChunks(repo, revision, relativePath),
+      this._getCommitContent(repo, revision, relativePath),
+    ]);
+    if (!chunks || !commitLines) {
+      return undefined;
+    }
+    const bufferToCommit = buildBufferToCommitLineMap(commitLines, document.getText().split('\n'));
+    const commitLine = bufferToCommit.get(zeroBasedLine);
+    if (commitLine === undefined) {
+      getLogger().debug(`[LineBlame] diff miss ${relativePath}:${zeroBasedLine + 1} (rewritten line)`);
+      return undefined;
+    }
+    return pickLineChange(chunks, commitLine + 1);
+  }
+
+  private async _getDiffChunks(
+    repo: RepoState,
+    revision: string,
+    relativePath: string,
+  ): Promise<readonly DiffChunkLike[] | undefined> {
+    const key = `${revision}|${relativePath}`;
+    if (this._diffCache.has(key)) {
+      return this._diffCache.get(key);
+    }
+    let chunks: readonly DiffChunkLike[] | undefined;
+    try {
+      const output = await repo.client.getFileDiff(revision, relativePath);
+      chunks = output ? parseUnifiedDiff(output) : undefined;
+    } catch (err: unknown) {
+      getLogger().debug(`[LineBlame] diff lookup failed for ${relativePath}: ${String(err)}`);
+    }
+    this._diffCache.set(key, chunks);
+    this._trimCache(this._diffCache);
+    return chunks;
+  }
+
+  private async _getCommitContent(
+    repo: RepoState,
+    revision: string,
+    relativePath: string,
+  ): Promise<string[] | undefined> {
+    const key = `${revision}|${relativePath}`;
+    if (this._contentCache.has(key)) {
+      return this._contentCache.get(key);
+    }
+    let lines: string[] | undefined;
+    try {
+      const content = await repo.client.getFileContent(revision, relativePath);
+      lines = content.split('\n');
+    } catch (err: unknown) {
+      getLogger().debug(`[LineBlame] content lookup failed for ${relativePath}: ${String(err)}`);
+    }
+    this._contentCache.set(key, lines);
+    this._trimCache(this._contentCache);
+    return lines;
+  }
+
+  private _trimCache<T>(map: Map<string, T>): void {
+    while (map.size > MAX_CACHED_FILES) {
+      const oldest = map.keys().next();
+      if (oldest.done) {
+        return;
+      }
+      map.delete(oldest.value);
+    }
   }
 
   private async _getWorkingCopyCommitId(repo: RepoState, force: boolean): Promise<string | undefined> {
@@ -354,21 +544,21 @@ export class LineBlameProvider implements vscode.Disposable {
     };
   }
 
-  private _trimCache(): void {
-    while (this._cache.size > MAX_CACHED_FILES) {
-      const oldest = this._cache.keys().next();
-      if (oldest.done) {
-        return;
-      }
-      this._cache.delete(oldest.value);
-    }
-  }
-
-  private _invalidate(fsPath: string): void {
+  private _invalidate(fsPath: string, relativePath?: string): void {
     const suffix = `|${fsPath}|`;
     for (const key of this._cache.keys()) {
       if (key.includes(suffix)) {
         this._cache.delete(key);
+      }
+    }
+    if (!relativePath) {
+      this._diffCache.clear();
+      return;
+    }
+    const diffSuffix = `|${relativePath}`;
+    for (const key of this._diffCache.keys()) {
+      if (key.endsWith(diffSuffix)) {
+        this._diffCache.delete(key);
       }
     }
   }

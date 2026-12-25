@@ -22,6 +22,19 @@ const FIXED_VSCODE_EXECUTABLE = path.join(
   'Code.exe',
 );
 
+export type RepoSeed = (repo: string, jjConfig: string) => Promise<void> | void;
+
+const repoSeeds = new Map<string, RepoSeed>();
+
+/** Registers fixture-side repository preparation before the extension discovers the repo. */
+export function registerRepoSeed(repoName: string, seed: RepoSeed): void {
+  repoSeeds.set(repoName, seed);
+}
+
+export function getRepoSeed(repoName: string): RepoSeed | undefined {
+  return repoSeeds.get(repoName);
+}
+
 export interface VSCodeWorker {
   app: ElectronApplication;
   page: Page;

@@ -23,12 +23,49 @@ export interface FormatLineBlameOptions {
   now?: number;
 }
 
+/** Single-line change shown in the hover tooltip. */
+export interface LineChange {
+  /** Previous content of the line (undefined for a newly added line). */
+  before?: string;
+  /** Current content of the line. */
+  after: string;
+  /** True when the two sides differ only in trailing invisible characters. */
+  invisibleOnly?: boolean;
+}
+
+export interface DiffChunkLike {
+  oldStart: number;
+  newStart: number;
+  changes: readonly { type: string; content: string }[];
+}
+
 export interface HoverMarkdownOptions {
   lineHistoryLink?: string;
+  /** Full commit description; falls back to the annotation summary when omitted. */
+  description?: string;
+  diff?: LineChange;
   now?: number;
 }
 
 const DEFAULT_MAX_LENGTH = 100;
+const MAX_DIFF_LINE_LENGTH = 200;
+const INVISIBLE_NOTICE =
+  '> ⚠️ **Notice** — the two lines differ in characters that are not visible here (line endings or trailing spaces).';
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+/** Removes a trailing carriage return from one line before line-by-line comparisons. */
+export function stripCarriageReturn(line: string): string {
+  return line.endsWith('\r') ? line.slice(0, -1) : line;
+}
+
+function stripTrailingWhitespace(line: string): string {
+  return line.replace(/[ \t]+$/, '');
+}
+
+/** True when two lines differ only in line endings or trailing whitespace. */
+export function differsOnlyInvisibly(before: string, after: string): boolean {
+  return stripTrailingWhitespace(stripCarriageReturn(before)) === stripTrailingWhitespace(after) && before !== after;
+}
 
 /**
  * Parses `jj file annotate -T '<line>\t<commit>\t<short>\t<author>\t<epoch>\t<summary>'`.
@@ -120,19 +157,89 @@ function annotationHeader(annotation: LineAnnotation, now: number): string {
   return author || ago;
 }
 
+interface HoverBlock {
+  header?: string;
+  notice?: string;
+  diff?: LineChange;
+  message?: string;
+}
+
+function formatDiffLines(diff: LineChange): string[] {
+  const lines = ['```diff'];
+  if (diff.before !== undefined) {
+    lines.push(`- ${clipDiffLine(diff.before)}`);
+  }
+  lines.push(`+ ${clipDiffLine(diff.after)}`);
+  lines.push('```');
+  return lines;
+}
+
+function clipDiffLine(text: string): string {
+  return text.length > MAX_DIFF_LINE_LENGTH ? `${text.slice(0, MAX_DIFF_LINE_LENGTH - 1)}…` : text;
+}
+
+function isInvisibleOnly(diff: LineChange): boolean {
+  return diff.before !== undefined && (diff.before === diff.after || differsOnlyInvisibly(diff.before, diff.after));
+}
+
+function resolveDescription(description: string | undefined, summary: string | undefined): string {
+  const raw = description !== undefined ? description : (summary ?? '');
+  return raw.trim() || '(no commit message)';
+}
+
+function joinSections(sections: readonly string[][]): string {
+  return sections.map((section) => section.join('\n')).join('\n\n');
+}
+
+function formatHoverBlock(block: HoverBlock): string {
+  const sections: string[][] = [];
+  if (block.header) {
+    sections.push([block.header]);
+  }
+  if (block.notice) {
+    sections.push([block.notice]);
+  }
+  if (block.diff) {
+    sections.push(formatDiffLines(block.diff));
+  }
+  if (block.diff && block.message) {
+    sections.push(['---']);
+  }
+  if (block.message) {
+    sections.push([block.message]);
+  }
+  return joinSections(sections);
+}
+
 /** Builds the Markdown tooltip for a committed line. */
 export function formatHoverMarkdown(annotation: LineAnnotation, options: HoverMarkdownOptions = {}): string {
   const headerParts = [annotationHeader(annotation, options.now ?? Date.now()), options.lineHistoryLink].filter(
     (part): part is string => Boolean(part),
   );
-  const message = annotation.summary.trim() || '(no commit message)';
-  return [headerParts.join(' · '), '', message].join('\n').replace(/^\n+/, '');
+  return formatHoverBlock({
+    header: headerParts.join(' · ') || undefined,
+    notice: options.diff && isInvisibleOnly(options.diff) ? INVISIBLE_NOTICE : undefined,
+    diff: options.diff,
+    message: resolveDescription(options.description, annotation.summary),
+  });
 }
 
 /** Builds the Markdown tooltip for a line changed in the working copy. */
-export function formatUncommittedHoverMarkdown(lineHistoryLink?: string): string {
-  const notice = '> ⚠️ **Uncommitted changes**';
-  return lineHistoryLink ? `${lineHistoryLink}\n\n${notice}` : notice;
+export function formatUncommittedHoverMarkdown(
+  parent: LineAnnotation | undefined,
+  description?: string,
+  diff?: LineChange,
+  lineHistoryLink?: string,
+  now: number = Date.now(),
+): string {
+  const header = parent ? annotationHeader(parent, now) : undefined;
+  const headerText = header && lineHistoryLink ? `${header} · ${lineHistoryLink}` : (header ?? lineHistoryLink);
+  return formatHoverBlock({
+    header: headerText || undefined,
+    notice: '> ⚠️ **Uncommitted changes**',
+    diff,
+    message: parent ? resolveDescription(description, parent.summary) : undefined,
+  });
 }
 
 /**
@@ -141,6 +248,68 @@ export function formatUncommittedHoverMarkdown(lineHistoryLink?: string): string
  */
 export function isUncommittedLine(annotation: LineAnnotation, workingCopyCommitId: string | undefined): boolean {
   return !!workingCopyCommitId && annotation.commitId === workingCopyCommitId;
+}
+
+/**
+ * Picks the change for a 1-based line of the new file out of parsed diff chunks.
+ * Returns undefined when the line is unchanged (context line) or outside every hunk.
+ */
+export function pickLineChange(chunks: readonly DiffChunkLike[], newLine: number): LineChange | undefined {
+  for (const chunk of chunks) {
+    let newLineNo = chunk.newStart;
+    let pendingBefore: string[] = [];
+    for (const change of chunk.changes) {
+      const content = change.content.slice(1);
+      if (change.type === 'del') {
+        pendingBefore.push(content);
+        continue;
+      }
+      if (change.type === 'add') {
+        const before = pendingBefore.shift();
+        if (newLineNo === newLine) {
+          return { before, after: content };
+        }
+        newLineNo++;
+        continue;
+      }
+      pendingBefore = [];
+      if (newLineNo === newLine) {
+        return undefined;
+      }
+      newLineNo++;
+    }
+  }
+  return undefined;
+}
+
+/** Parses git-style unified diff output into the hunks needed by `pickLineChange`. */
+export function parseUnifiedDiff(output: string): DiffChunkLike[] {
+  const chunks: DiffChunkLike[] = [];
+  let current: { oldStart: number; newStart: number; changes: { type: string; content: string }[] } | undefined;
+  for (const raw of output.split('\n')) {
+    if (raw.startsWith('diff --git ')) {
+      current = undefined;
+      continue;
+    }
+    const hunk = HUNK_HEADER.exec(raw);
+    if (hunk) {
+      current = { oldStart: Number(hunk[1]), newStart: Number(hunk[3]), changes: [] };
+      chunks.push(current);
+      continue;
+    }
+    if (!current || raw.startsWith('\\')) {
+      continue;
+    }
+    const prefix = raw[0];
+    if (prefix === '+') {
+      current.changes.push({ type: 'add', content: raw });
+    } else if (prefix === '-') {
+      current.changes.push({ type: 'del', content: raw });
+    } else if (prefix === ' ') {
+      current.changes.push({ type: 'normal', content: raw });
+    }
+  }
+  return chunks;
 }
 
 /** Finds the annotation for a 0-based editor line. */

@@ -4,6 +4,7 @@ import {
   clearWebviewStorage,
   createTestRepo,
   findWebviewFrame,
+  getRepoSeed,
   launchVSCodeWorker,
   openJvlView,
   type VSCodeWorker,
@@ -22,6 +23,10 @@ async function switchFileRepo(vscodeWorker: VSCodeWorker, file: string): Promise
   const oldRepoName = vscodeWorker.repoName;
   const repoName = path.basename(file, '.spec.ts');
   const repo = await createTestRepo(vscodeWorker.workspace, repoName, vscodeWorker.jjConfig);
+  const seed = getRepoSeed(repoName);
+  if (seed) {
+    await seed(repo, vscodeWorker.jjConfig);
+  }
   vscodeWorker.repo = repo;
   vscodeWorker.repoName = repoName;
   vscodeWorker.currentFile = file;

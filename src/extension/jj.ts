@@ -299,6 +299,31 @@ export class JjClient {
     }
   }
 
+  async getCommitDescription(commitId: string): Promise<string | undefined> {
+    try {
+      const output = await this.run(['log', '--no-graph', '-r', commitId, '-T', 'description'], {
+        ignoreWorkingCopy: true,
+      });
+      const description = output.trim();
+      return description || undefined;
+    } catch (err: unknown) {
+      getLogger().debug(`[jj] commit description failed for ${commitId} in ${this.root}: ${String(err)}`);
+      return undefined;
+    }
+  }
+
+  async getFileDiff(revision: string, filePath: string): Promise<string | undefined> {
+    try {
+      const output = await this.run(['diff', '--git', '-r', revision, '--', filePath], {
+        ignoreWorkingCopy: true,
+      });
+      return output.trim() ? output : undefined;
+    } catch (err: unknown) {
+      getLogger().debug(`[jj] file diff failed ${filePath}@${revision} in ${this.root}: ${String(err)}`);
+      return undefined;
+    }
+  }
+
   async annotateFile(
     filePath: string,
     revision = '@',

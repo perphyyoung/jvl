@@ -52,4 +52,31 @@ describe('JjClient.annotateFile (real jj)', () => {
     const annotations = await client.annotateFile('lines.txt', '@', { from: 2, to: 2 });
     expect(annotations?.map((annotation) => annotation.line)).toEqual([2]);
   });
+
+  it('reads commit descriptions and file diffs for committed and working-copy revisions', async () => {
+    const client = createClient();
+    await fs.writeFile(path.join(root, 'a.txt'), 'old\n');
+    await client.status();
+    await client.commit('first');
+    await fs.writeFile(path.join(root, 'a.txt'), 'new\n');
+    await client.status();
+    await client.commit('second\n\nBODY_MARKER');
+
+    const [second] = await client.getLog('@-', 1, false);
+    expect(second).toBeDefined();
+    const commitId = second?.commit_id ?? '';
+    expect(await client.getCommitDescription(commitId)).toBe('second\n\nBODY_MARKER');
+    const committedDiff = await client.getFileDiff(commitId, 'a.txt');
+    expect(committedDiff).toContain('-old');
+    expect(committedDiff).toContain('+new');
+
+    await fs.writeFile(path.join(root, 'a.txt'), 'working\n');
+    await client.status();
+    const workingCopyId = await client.getWorkingCopyCommitId();
+    expect(workingCopyId).toBeTruthy();
+    const workingDiff = await client.getFileDiff(workingCopyId ?? '', 'a.txt');
+    expect(workingDiff).toContain('-new');
+    expect(workingDiff).toContain('+working');
+    expect(await client.getFileContent(workingCopyId ?? '', 'a.txt')).toBe('working\n');
+  });
 });

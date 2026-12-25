@@ -9,6 +9,9 @@ import {
   isUncommittedLine,
   lineBlameCacheKey,
   parseAnnotationOutput,
+  parseUnifiedDiff,
+  pickLineChange,
+  type DiffChunkLike,
   type LineAnnotation,
 } from './line-blame';
 
@@ -169,8 +172,178 @@ describe('hover markdown', () => {
   });
 
   it('puts the link before the uncommitted notice and keeps a header-less fallback', () => {
-    expect(formatUncommittedHoverMarkdown(link)).toBe(`${link}\n\n> ⚠️ **Uncommitted changes**`);
-    expect(formatUncommittedHoverMarkdown()).toBe('> ⚠️ **Uncommitted changes**');
+    expect(formatUncommittedHoverMarkdown(undefined, undefined, undefined, link)).toBe(
+      `${link}\n\n> ⚠️ **Uncommitted changes**`,
+    );
+    expect(formatUncommittedHoverMarkdown(undefined)).toBe('> ⚠️ **Uncommitted changes**');
+  });
+
+  it('places the diff between header and full description', () => {
+    const markdown = formatHoverMarkdown(annotation, {
+      description: 'full message\n\nBODY_MARKER',
+      diff: { before: 'old', after: 'new' },
+      lineHistoryLink: link,
+      now: NOW,
+    });
+
+    expect(markdown).toContain('```diff');
+    expect(markdown).toContain('- old');
+    expect(markdown).toContain('+ new');
+    expect(markdown).toContain('BODY_MARKER');
+    expect(markdown.indexOf('**py**')).toBeLessThan(markdown.indexOf('```diff'));
+    expect(markdown.indexOf('```diff')).toBeLessThan(markdown.indexOf('---'));
+    expect(markdown.indexOf('---')).toBeLessThan(markdown.indexOf('BODY_MARKER'));
+  });
+
+  it('marks an invisible-only change above the diff', () => {
+    const markdown = formatHoverMarkdown(annotation, {
+      diff: { before: 'x\r', after: 'x' },
+      now: NOW,
+    });
+
+    expect(markdown).toContain('characters that are not visible here');
+    expect(markdown).toContain('```diff');
+    expect(markdown.indexOf('**Notice**')).toBeLessThan(markdown.indexOf('```diff'));
+  });
+
+  it('does not add the notice for a normal change', () => {
+    const markdown = formatHoverMarkdown(annotation, {
+      diff: { before: 'old', after: 'new' },
+      now: NOW,
+    });
+    expect(markdown).not.toContain('characters that are not visible here');
+  });
+});
+
+describe('uncommitted hover with parent details', () => {
+  const parent: LineAnnotation = {
+    line: 1,
+    commitId: 'parent-commit',
+    shortCommitId: 'parent-c',
+    author: 'alice',
+    timestamp: daysAgo(2),
+    summary: 'previous message',
+  };
+  const link = '[Line History](command:jvl.lineHistory?x)';
+
+  it('shows parent header, uncommitted notice, diff, rule and full description in order', () => {
+    const markdown = formatUncommittedHoverMarkdown(
+      parent,
+      'previous message\n\nBODY_MARKER',
+      { before: 'new', after: 'working' },
+      link,
+      NOW,
+    );
+
+    expect(markdown.startsWith(`**alice** · 2 days ago · ${link}\n\n> ⚠️ **Uncommitted changes**\n\n`)).toBe(true);
+    expect(markdown).toContain('- new');
+    expect(markdown).toContain('+ working');
+    expect(markdown).toContain('BODY_MARKER');
+    const order = [
+      markdown.indexOf('**alice**'),
+      markdown.indexOf('Uncommitted changes'),
+      markdown.indexOf('```diff'),
+      markdown.indexOf('---'),
+      markdown.indexOf('BODY_MARKER'),
+    ];
+    expect(order.every((value) => value >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('keeps only the link as header for a brand-new line', () => {
+    const markdown = formatUncommittedHoverMarkdown(
+      undefined,
+      undefined,
+      { before: undefined, after: 'new' },
+      link,
+      NOW,
+    );
+    expect(markdown.startsWith(`${link}\n\n> ⚠️ **Uncommitted changes**`)).toBe(true);
+    expect(markdown).not.toContain('---');
+  });
+
+  it('falls back to the parent summary and omits the rule when there is no diff', () => {
+    const markdown = formatUncommittedHoverMarkdown(parent, undefined, undefined, undefined, NOW);
+    expect(markdown).toBe('**alice** · 2 days ago\n\n> ⚠️ **Uncommitted changes**\n\nprevious message');
+    expect(markdown).not.toContain('---');
+  });
+});
+
+describe('parseUnifiedDiff and pickLineChange', () => {
+  const replacementChunk = {
+    oldStart: 5,
+    newStart: 5,
+    changes: [
+      { type: 'normal', content: ' line5' },
+      { type: 'del', content: '-old line' },
+      { type: 'add', content: '+new line' },
+      { type: 'normal', content: ' line7' },
+    ],
+  };
+
+  it('returns before/after for a replaced line', () => {
+    expect(pickLineChange([replacementChunk], 6)).toEqual({ before: 'old line', after: 'new line' });
+  });
+
+  it('keeps a CRLF-only pair so the tooltip can mark the difference', () => {
+    const crlfChunk = {
+      oldStart: 1,
+      newStart: 1,
+      changes: [
+        { type: 'del', content: '-value\r' },
+        { type: 'add', content: '+value' },
+      ],
+    };
+    expect(pickLineChange([crlfChunk], 1)).toEqual({ before: 'value\r', after: 'value' });
+  });
+
+  it('returns only the added side for a new line', () => {
+    const addedChunk = {
+      oldStart: 1,
+      newStart: 1,
+      changes: [
+        { type: 'normal', content: ' a' },
+        { type: 'add', content: '+b' },
+      ],
+    };
+    expect(pickLineChange([addedChunk], 2)).toEqual({ before: undefined, after: 'b' });
+  });
+
+  it('does not pair a deletion from an earlier block with a later addition', () => {
+    const mixedChunk = {
+      oldStart: 1,
+      newStart: 1,
+      changes: [
+        { type: 'del', content: '-old line' },
+        { type: 'normal', content: ' context' },
+        { type: 'add', content: '+added line' },
+      ],
+    };
+    expect(pickLineChange([mixedChunk], 2)).toEqual({ before: undefined, after: 'added line' });
+  });
+
+  it('returns undefined for context lines and out-of-range lines', () => {
+    expect(pickLineChange([replacementChunk], 5)).toBeUndefined();
+    expect(pickLineChange([replacementChunk], 7)).toBeUndefined();
+    expect(pickLineChange([replacementChunk], 100)).toBeUndefined();
+    expect(pickLineChange([], 1)).toBeUndefined();
+  });
+
+  it('parses hunks from git-style unified diff output', () => {
+    const output = [
+      'diff --git a/a.txt b/a.txt',
+      '--- a/a.txt',
+      '+++ b/a.txt',
+      '@@ -1,2 +1,2 @@',
+      ' keep',
+      '-old',
+      '+new',
+      '',
+    ].join('\n');
+    const chunks: DiffChunkLike[] = parseUnifiedDiff(output);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ oldStart: 1, newStart: 1 });
+    expect(pickLineChange(chunks, 2)).toEqual({ before: 'old', after: 'new' });
   });
 });
 

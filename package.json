@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.2.15",
+  "version": "0.3.0",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -31,6 +31,7 @@
     "package": "pnpm vsce package --no-dependencies --target win32-x64"
   },
   "dependencies": {
+    "diff": "^10.0.1",
     "pathe": "^2.0.3",
     "zod": "^4.6.7"
   },
@@ -285,6 +286,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show a tooltip when hovering the annotated line."
+        },
+        "jvl.lineBlame.showLineDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include the line-level diff in the hover tooltip."
         },
         "jvl.logLimit": {
           "type": "number",

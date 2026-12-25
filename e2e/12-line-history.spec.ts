@@ -1,30 +1,23 @@
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { expect, test as base } from './e2e-fixtures';
-import { findWebviewFrame, lineHasDecoration, openFileInEditor, showLineHover } from './e2e-helpers';
+import { expect, test } from './e2e-fixtures';
+import { findWebviewFrame, lineHasDecoration, openFileInEditor, registerRepoSeed, showLineHover } from './e2e-helpers';
 import { e2eLog } from './e2e-logger';
 
 const HISTORY_COMMIT_COUNT = 11;
+const REPO_NAME = '12-line-history';
 
-const test = base.extend<{ seedHistory: void }>({
-  seedHistory: [
-    async ({ vscodeWorker, prepare }, use) => {
-      void prepare;
-      const { repo, jjConfig } = vscodeWorker;
-      for (let index = 1; index <= HISTORY_COMMIT_COUNT; index++) {
-        await fs.writeFile(path.join(repo, 'a.txt'), `value ${index}\n`);
-        execFileSync('jj', ['commit', '-m', `change ${index}`], {
-          cwd: repo,
-          env: { ...process.env, JJ_CONFIG: jjConfig },
-          stdio: 'ignore',
-        });
-      }
-      await fs.writeFile(path.join(repo, 'a.txt'), `value ${HISTORY_COMMIT_COUNT}\nnew line\n`);
-      await use();
-    },
-    { auto: true, timeout: 30_000 },
-  ],
+registerRepoSeed(REPO_NAME, async (repo, jjConfig) => {
+  for (let index = 1; index <= HISTORY_COMMIT_COUNT; index++) {
+    await fs.writeFile(path.join(repo, 'a.txt'), `value ${index}\n`);
+    execFileSync('jj', ['commit', '-m', `change ${index}`], {
+      cwd: repo,
+      env: { ...process.env, JJ_CONFIG: jjConfig },
+      stdio: 'ignore',
+    });
+  }
+  await fs.writeFile(path.join(repo, 'a.txt'), `value ${HISTORY_COMMIT_COUNT}\nnew line\n`);
 });
 
 test('opens line history from hover, pages entries and opens an entry diff', async ({ vscodeWorker }) => {
