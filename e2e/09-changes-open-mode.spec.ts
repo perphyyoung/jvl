@@ -1,26 +1,27 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { expect, test } from './e2e-fixtures';
 import { findWebviewFrame, openJvlView } from './e2e-helpers';
 import { e2eLog } from './e2e-logger';
 
-test('opens file on click and swaps hover action when openDiffOnClick is false', async ({ vscodeWorker }) => {
-  const { page, workspace } = vscodeWorker;
+test('toggles openDiffOnClick from the Changes toolbar', async ({ vscodeWorker }) => {
+  const { page } = vscodeWorker;
   e2eLog.info('[e2e] open JVL view');
   await openJvlView(page);
 
   const changesFrame = await findWebviewFrame(page, 'jvl-changes-root');
   const fileRow = changesFrame.locator('.change-row.file').first();
   await expect(fileRow).toContainText('a.txt');
+  const header = page.locator('.pane-header').filter({ hasText: 'Changes' }).first();
+  const onButton = header.getByRole('button', { name: 'Open Diff on Click (On)' });
+  const offButton = header.getByRole('button', { name: 'Open Diff on Click (Off)' });
+  await expect(onButton).toBeVisible();
+  await expect(header.getByRole('button', { name: 'New Change' })).toHaveCount(0);
 
   await fileRow.hover();
   await expect(changesFrame.locator('[data-testid="jvl-change-action-openFile"]')).toBeVisible();
 
-  e2eLog.info('[e2e] disable openDiffOnClick');
-  const settingsDir = path.join(workspace, '.vscode');
-  await fs.mkdir(settingsDir, { recursive: true });
-  await fs.writeFile(path.join(settingsDir, 'settings.json'), JSON.stringify({ 'jvl.openDiffOnClick': false }));
-
+  e2eLog.info('[e2e] disable openDiffOnClick from toolbar');
+  await onButton.click();
+  await expect(offButton).toBeVisible();
   await fileRow.hover();
   await expect(changesFrame.locator('[data-testid="jvl-change-action-openDiff"]')).toBeVisible();
   await expect(changesFrame.locator('[data-testid="jvl-change-action-openFile"]')).toHaveCount(0);
@@ -30,10 +31,18 @@ test('opens file on click and swaps hover action when openDiffOnClick is false',
   await expect(menu.locator('[data-testid="menu-item-openDiff"]')).toBeVisible();
   await expect(menu.locator('[data-testid="menu-item-openFile"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
 
   e2eLog.info('[e2e] click row opens working file');
   await fileRow.click();
   const activeTab = page.locator('.tab.active').first();
   await expect(activeTab).toContainText('a.txt');
   await expect(activeTab).not.toContainText('(Working Copy)');
+
+  e2eLog.info('[e2e] enable openDiffOnClick from toolbar');
+  await offButton.click();
+  await expect(onButton).toBeVisible();
+  await fileRow.hover();
+  await expect(changesFrame.locator('[data-testid="jvl-change-action-openFile"]')).toBeVisible();
+  await expect(changesFrame.locator('[data-testid="jvl-change-action-openDiff"]')).toHaveCount(0);
 });

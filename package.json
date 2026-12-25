@@ -1,7 +1,7 @@
 {
   "name": "jvl",
   "displayName": "JVL",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Local-first Jujutsu (jj) UI for VS Code",
   "categories": [
     "Other"
@@ -128,6 +128,22 @@
         "icon": "$(add)"
       },
       {
+        "command": "jvl.openDiffOnClickOn",
+        "title": "Open Diff on Click (On)",
+        "icon": {
+          "light": "media/custom-icons/open-diff-on-light.svg",
+          "dark": "media/custom-icons/open-diff-on-dark.svg"
+        }
+      },
+      {
+        "command": "jvl.openDiffOnClickOff",
+        "title": "Open Diff on Click (Off)",
+        "icon": {
+          "light": "media/custom-icons/open-diff-off-light.svg",
+          "dark": "media/custom-icons/open-diff-off-dark.svg"
+        }
+      },
+      {
         "command": "jvl.changesAsTree",
         "title": "View as Tree"
       },
@@ -157,6 +173,14 @@
       "commandPalette": [
         {
           "command": "jvl.completeSquashRevision",
+          "when": "false"
+        },
+        {
+          "command": "jvl.openDiffOnClickOn",
+          "when": "false"
+        },
+        {
+          "command": "jvl.openDiffOnClickOff",
           "when": "false"
         }
       ],
@@ -196,9 +220,14 @@
           "when": "view == jvl.changesView"
         },
         {
-          "command": "jvl.new",
+          "command": "jvl.openDiffOnClickOn",
           "group": "navigation@3",
-          "when": "view == jvl.changesView"
+          "when": "view == jvl.changesView && jvl.openDiffOnClick"
+        },
+        {
+          "command": "jvl.openDiffOnClickOff",
+          "group": "navigation@3",
+          "when": "view == jvl.changesView && !jvl.openDiffOnClick"
         },
         {
           "command": "jvl.changesAsTree",

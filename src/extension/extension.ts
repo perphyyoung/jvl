@@ -11,6 +11,28 @@ import { completeSquashMessage, findActiveSquashMessagePath, isSquashMessageFile
 import { JvlWebviewProvider } from './view-provider';
 
 const CHANGES_VIEW_MODE_STORAGE_KEY = 'jvl.changesViewMode';
+const OPEN_DIFF_ON_CLICK_SETTING = 'jvl.openDiffOnClick';
+const OPEN_DIFF_ON_CLICK_CONTEXT = 'jvl.openDiffOnClick';
+
+function openDiffOnClickEnabled(): boolean {
+  return vscode.workspace.getConfiguration('jvl').get<boolean>('openDiffOnClick', true);
+}
+
+async function syncOpenDiffOnClickContext(): Promise<void> {
+  await vscode.commands.executeCommand('setContext', OPEN_DIFF_ON_CLICK_CONTEXT, openDiffOnClickEnabled());
+}
+
+async function toggleOpenDiffOnClick(): Promise<void> {
+  const config = vscode.workspace.getConfiguration('jvl');
+  const info = config.inspect<boolean>('openDiffOnClick');
+  const target =
+    info?.workspaceFolderValue !== undefined
+      ? vscode.ConfigurationTarget.WorkspaceFolder
+      : info?.workspaceValue !== undefined
+        ? vscode.ConfigurationTarget.Workspace
+        : vscode.ConfigurationTarget.Global;
+  await config.update('openDiffOnClick', !openDiffOnClickEnabled(), target);
+}
 
 function resolveLogPath(context: vscode.ExtensionContext): string {
   return path.join(context.extensionUri.fsPath, LOG_FILE_NAME);
@@ -77,6 +99,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
   context.subscriptions.push(feedback);
   const manager = new RepositoryManager(context, logger);
   context.subscriptions.push(manager);
+  await syncOpenDiffOnClickContext();
 
   const contentProvider = new JvlViewContentProvider(manager);
   context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('jvl-view', contentProvider));
@@ -153,6 +176,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
     vscode.commands.registerCommand('jvl.new', async () => {
       await changesProvider.newChange();
     }),
+    vscode.commands.registerCommand('jvl.openDiffOnClickOn', toggleOpenDiffOnClick),
+    vscode.commands.registerCommand('jvl.openDiffOnClickOff', toggleOpenDiffOnClick),
     vscode.commands.registerCommand('jvl.changesAsTree', async () => {
       await changesProvider.setViewMode('tree');
       await context.workspaceState.update(CHANGES_VIEW_MODE_STORAGE_KEY, 'tree');
@@ -195,7 +220,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<JvlApi
       }
     }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
-      if (event.affectsConfiguration('jvl.openDiffOnClick')) {
+      if (event.affectsConfiguration(OPEN_DIFF_ON_CLICK_SETTING)) {
+        await syncOpenDiffOnClickContext();
         changesProvider.refreshState();
       }
       if (
