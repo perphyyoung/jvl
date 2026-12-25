@@ -148,6 +148,15 @@ describe('normalizeLineHistoryPayload', () => {
     });
   });
 
+  it('accepts an editor context URI object without treating uri.path as a repo-relative path', () => {
+    const payload = normalizeLineHistoryPayload(
+      { fsPath: 'D:\\repo\\a.txt', scheme: 'file', path: '/d:/repo/a.txt', query: '', fragment: '' },
+      { lineNumber: 3 },
+    );
+    expect(payload).toEqual({ fileName: 'D:\\repo\\a.txt', lineNumber: 3 });
+    expect(payload?.path).toBeUndefined();
+  });
+
   it('falls back to active editor fields', () => {
     expect(normalizeLineHistoryPayload(undefined, { fileName: 'D:\\repo\\a.txt', lineNumber: 0 })).toEqual({
       fileName: 'D:\\repo\\a.txt',

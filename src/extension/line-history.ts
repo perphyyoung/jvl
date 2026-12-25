@@ -49,7 +49,7 @@ export class LineHistoryService implements vscode.Disposable {
       repo = this._manager.getRepoForFile(absolutePath);
     }
     if (!repo) {
-      await vscode.window.showInformationMessage('Line history requires a git-backed repository.');
+      await vscode.window.showInformationMessage('Open Line History from a file inside a tracked repository.');
       return;
     }
     if (!absolutePath) {

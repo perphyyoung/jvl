@@ -14,9 +14,9 @@
 - [x] 刷新：`op_heads` 版本比较 + VS Code `FileSystemWatcher`；无 `@parcel/watcher`
 - [x] 配置：`.jvl/jvl-config.json`（`track-repo`）、`jvl.*` 基础设置
 
-### 后续（不在本轮）
+### 后续
 
-- [ ] Line Blame / Line History
+- [x] Line Blame / Line History
 - [x] Commit Details 自定义编辑器
 - [ ] Process Monitor
 - [ ] 完整虚拟文件缓存/失败重试

@@ -21,14 +21,23 @@ export function normalizeLineHistoryPayload(
   const payload: LineHistoryPayload = {};
   if (arg && typeof arg === 'object') {
     const record = arg as Record<string, unknown>;
-    if (typeof record.root === 'string' && record.root) {
-      payload.root = record.root;
-    }
-    if (typeof record.path === 'string' && record.path) {
-      payload.path = record.path;
-    }
-    if (typeof record.fileName === 'string' && record.fileName) {
-      payload.fileName = record.fileName;
+    const fsPath = typeof record.fsPath === 'string' ? record.fsPath : undefined;
+    const scheme = typeof record.scheme === 'string' ? record.scheme : undefined;
+    const isUriLike = fsPath !== undefined && scheme !== undefined;
+    if (isUriLike) {
+      if (scheme === 'file' && fsPath) {
+        payload.fileName = fsPath;
+      }
+    } else {
+      if (typeof record.root === 'string' && record.root) {
+        payload.root = record.root;
+      }
+      if (typeof record.path === 'string' && record.path) {
+        payload.path = record.path;
+      }
+      if (typeof record.fileName === 'string' && record.fileName) {
+        payload.fileName = record.fileName;
+      }
     }
     if (typeof record.line === 'number' && Number.isInteger(record.line) && record.line > 0) {
       payload.line = record.line;
